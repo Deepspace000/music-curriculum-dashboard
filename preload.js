@@ -18,6 +18,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   findLatestBackup: () => ipcRenderer.invoke('find-latest-backup'),
   readBackupFile: () => ipcRenderer.invoke('read-backup-file'),
 
+  // Filesystem auto-save (replaces File System Access API in Electron)
+  diskSaveState: (stateJson) => ipcRenderer.invoke('disk-save-state', stateJson),
+  diskSaveFile: (fileId, base64Data) => ipcRenderer.invoke('disk-save-file', fileId, base64Data),
+  diskSaveFileIndex: (indexJson) => ipcRenderer.invoke('disk-save-file-index', indexJson),
+  diskGetBackupInfo: () => ipcRenderer.invoke('disk-get-backup-info'),
+  diskReadState: () => ipcRenderer.invoke('disk-read-state'),
+  diskReadFileIndex: () => ipcRenderer.invoke('disk-read-file-index'),
+  diskReadFile: (fileId) => ipcRenderer.invoke('disk-read-file', fileId),
+
   // Platform info
   platform: process.platform,
   isElectron: true,

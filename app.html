@@ -1401,7 +1401,13 @@
             snWiped = !loaded;
             if (loaded) appData = loaded; else createDefaultData();
 
-            // In Electron, auto-import the latest backup on first launch
+            // In Electron, try restoring from disk backup first (state.json + files/)
+            if (!loaded && window.electronAPI) {
+                const restored = await electronDiskRestore();
+                if (restored) snWiped = false;
+            }
+
+            // In Electron, auto-import the latest Master backup on first launch
             await autoImportBackup();
 
             // RESTORE LAST SELECTED YEAR
@@ -1480,8 +1486,6 @@
             const json = JSON.stringify(appData);
             return saveStateToDB(appData).then((saved) => {
                 if (saved) {
-                    /* the mirror is a convenience only; if the shared box is full
-                       the stale copy is dropped rather than left to rot          */
                     if (!safeLocalSet(STATE_KEY, json)) {
                         try { localStorage.removeItem(STATE_KEY); } catch (e) {}
                     }
@@ -1492,7 +1496,11 @@
                     stateSaveNote = stateSaveOK ? '' : 'this browser has no room left.';
                 }
                 showSaveStatus();
-                snSchedule();
+                if (window.electronAPI) {
+                    electronDiskSchedule();
+                } else {
+                    snSchedule();
+                }
                 return stateSaveOK;
             });
         }
@@ -2682,6 +2690,103 @@
             });
         }
 
+        // === ELECTRON FILESYSTEM AUTO-SAVE ===
+        let elDiskTimer = null, elDiskBusy = false, elDiskDirty = false;
+        let elDiskLast = '', elDiskErr = '', elDiskProgress = '', elDiskFolder = '';
+
+        function electronDiskSchedule() {
+            if (!window.electronAPI) return;
+            clearTimeout(elDiskTimer);
+            elDiskTimer = setTimeout(electronDiskWrite, 1500);
+        }
+
+        async function electronDiskWrite() {
+            if (!window.electronAPI) return;
+            if (elDiskBusy) { elDiskDirty = true; return; }
+            elDiskBusy = true; elDiskDirty = false;
+            try {
+                const json = JSON.stringify(appData);
+                const r = await window.electronAPI.diskSaveState(json);
+                if (!r || !r.ok) throw new Error((r && r.error) || 'Could not save state');
+                elDiskFolder = r.folder || '';
+
+                const all = await getAllFilesFromDB();
+                if (all.length > 0) {
+                    let n = 0;
+                    for (const f of all) {
+                        elDiskProgress = 'backing up file ' + (++n) + ' of ' + all.length;
+                        snRender();
+                        const reader = new FileReader();
+                        const base64 = await new Promise((res, rej) => {
+                            reader.onload = () => res(reader.result);
+                            reader.onerror = () => rej(reader.error);
+                            reader.readAsDataURL(f.blob);
+                        });
+                        await window.electronAPI.diskSaveFile(f.id, base64);
+                    }
+                    const idx = {};
+                    for (const f of all) {
+                        idx[f.id] = { type: f.blob.type || '', size: f.blob.size, name: f.blob.name || '' };
+                    }
+                    await window.electronAPI.diskSaveFileIndex(JSON.stringify(idx));
+                }
+
+                elDiskProgress = '';
+                elDiskLast = new Date().toLocaleTimeString();
+                elDiskErr = '';
+            } catch (e) {
+                elDiskErr = (e && e.message) ? e.message : String(e);
+                elDiskProgress = '';
+            } finally {
+                elDiskBusy = false;
+                snRender();
+                if (elDiskDirty) electronDiskSchedule();
+            }
+        }
+
+        async function electronDiskRestore() {
+            if (!window.electronAPI) return false;
+            try {
+                const stateJson = await window.electronAPI.diskReadState();
+                if (!stateJson) return false;
+                const diskState = JSON.parse(stateJson);
+                if (!diskState || !diskState.appData) return false;
+
+                showLoading('Restoring your lessons from disk backup...');
+                appData = diskState.appData;
+                await saveStateToDB(appData);
+                if (!safeLocalSet(STATE_KEY, JSON.stringify(appData))) {
+                    try { localStorage.removeItem(STATE_KEY); } catch (e) {}
+                }
+
+                const idxJson = await window.electronAPI.diskReadFileIndex();
+                if (idxJson) {
+                    const idx = JSON.parse(idxJson);
+                    const ids = Object.keys(idx);
+                    for (let i = 0; i < ids.length; i++) {
+                        showLoading('Restoring files from disk backup...\nfile ' + (i + 1) + ' of ' + ids.length);
+                        try {
+                            const base64 = await window.electronAPI.diskReadFile(ids[i]);
+                            if (base64) {
+                                const binary = atob(base64);
+                                const bytes = new Uint8Array(binary.length);
+                                for (let j = 0; j < binary.length; j++) bytes[j] = binary.charCodeAt(j);
+                                const blob = new Blob([bytes], { type: idx[ids[i]].type || '' });
+                                await saveFileToDB(ids[i], blob);
+                            }
+                        } catch (e) {}
+                    }
+                }
+
+                hideLoading();
+                return true;
+            } catch (e) {
+                hideLoading();
+                return false;
+            }
+        }
+        // === END ELECTRON FILESYSTEM AUTO-SAVE ===
+
         function snSchedule() {
             if (!snDir) return;
             clearTimeout(snTimer);
@@ -2876,7 +2981,16 @@
             box.style.borderColor = ok ? '#27ae60' : '#e67e22';
             let h = '<b>🛟 Automatic backup</b><br>';
             const btn = (label, fn) => '<button style="margin:4px 4px 0 0; padding:5px 9px; cursor:pointer;" onclick="' + fn + '">' + label + '</button>';
-            if (snNoApi) {
+            if (snNoApi && window.electronAPI) {
+                const ok = !elDiskErr && elDiskLast;
+                box.style.borderColor = ok ? '#27ae60' : (elDiskErr ? '#e74c3c' : '#e67e22');
+                h += '✅ <b>Auto-saving to disk</b>';
+                if (elDiskFolder) h += ' (' + elDiskFolder + ')';
+                if (elDiskLast) h += ' · last save ' + elDiskLast;
+                if (elDiskProgress) h += '<br>' + elDiskProgress;
+                if (elDiskErr) h += '<br><span style="color:#c0392b"><b>Error:</b> ' + elDiskErr + '</span>';
+                h += '<br>' + btn('Back up now', 'electronDiskWrite()');
+            } else if (snNoApi) {
                 h += 'This browser cannot write to a folder. Open the app in Chrome or Edge.';
             } else if (!snDir) {
                 h += '<span style="color:#c0392b"><b>Not set up.</b></span> Choose a folder once and the app will keep an up-to-date copy of every lesson and file in it, automatically.<br>' +
@@ -2896,7 +3010,8 @@
             const dot = document.getElementById('menu-dot'), note = { textContent: '' };
             if (dot && note) {
                 let col = '#27ae60', txt = 'backup on';
-                if (snNoApi) { col = '#95a5a6'; txt = ''; }
+                if (snNoApi && window.electronAPI) { col = elDiskErr ? '#e74c3c' : '#27ae60'; txt = elDiskLast ? 'backup on' : 'auto-save'; }
+                else if (snNoApi) { col = '#95a5a6'; txt = ''; }
                 else if (!snDir) { col = '#e74c3c'; txt = 'set up backup'; }
                 else if (snNeedsGrant) { col = '#e67e22'; txt = 'reconnect backup'; }
                 else if (snErr) { col = '#e74c3c'; txt = 'backup problem'; }
@@ -2925,6 +3040,15 @@
                     if (!snPersisted && navigator.storage.persist) snPersisted = await navigator.storage.persist();
                 }
             } catch (e) { snPersisted = false; }
+
+            if (window.electronAPI) {
+                // In Electron, kick off the first disk backup immediately
+                electronDiskWrite();
+                snRender();
+                renderExportDest();
+                return;
+            }
+
             try {
                 const h = await snLoadHandle();
                 if (h) {
@@ -2938,9 +3062,15 @@
             renderExportDest();
         }
 
-        window.addEventListener('pagehide', () => { try { saveData(); } catch (e) {} });
+        window.addEventListener('pagehide', () => {
+            try { saveData(); } catch (e) {}
+            if (window.electronAPI) { try { electronDiskWrite(); } catch (e) {} }
+        });
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden') { try { saveData(); } catch (e) {} }
+            if (document.visibilityState === 'hidden') {
+                try { saveData(); } catch (e) {}
+                if (window.electronAPI) { try { electronDiskWrite(); } catch (e) {} }
+            }
         });
 
         // --- Bottom menu open/close ---

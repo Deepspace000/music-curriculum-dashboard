@@ -175,6 +175,130 @@ ipcMain.handle('read-backup-file', () => {
   }
 });
 
+// --- FILESYSTEM AUTO-SAVE ---
+// The browser version uses the File System Access API (showDirectoryPicker) for its
+// safety-net backup. That API doesn't exist in Electron, so we replace it with direct
+// Node.js file writes to the MUSIC CONCEPT APPS folder.
+
+function getBackupDir() {
+  // The exe lives inside "Music Curriculum Dashboard" which is inside MUSIC CONCEPT APPS
+  const candidates = [
+    path.join(path.dirname(app.getPath('exe')), '..'),
+    path.join(__dirname, '..'),
+    path.join(__dirname, '..', '..'),
+  ];
+  for (const dir of candidates) {
+    try {
+      const resolved = fs.realpathSync(dir);
+      // Verify it's the right folder by checking for known files
+      const files = fs.readdirSync(resolved);
+      if (files.some(f => /^Curriculum_Master_Backup_|^state\.json$/.test(f)) ||
+          files.includes(HTML_NAME)) {
+        return resolved;
+      }
+    } catch (e) { /* skip */ }
+  }
+  // Fallback: use the exe's parent
+  try {
+    return fs.realpathSync(path.join(path.dirname(app.getPath('exe')), '..'));
+  } catch (e) {
+    return null;
+  }
+}
+
+let backupDir = null;
+
+// Save lesson state to state.json in the MUSIC CONCEPT APPS folder
+ipcMain.handle('disk-save-state', (event, stateJson) => {
+  if (!backupDir) backupDir = getBackupDir();
+  if (!backupDir) return { ok: false, error: 'No backup folder found' };
+  try {
+    const stateObj = { saved: Date.now(), appData: JSON.parse(stateJson) };
+    const text = JSON.stringify(stateObj);
+    fs.writeFileSync(path.join(backupDir, 'state.json'), text, 'utf-8');
+    // Also write a dated copy (one per day)
+    const date = new Date().toISOString().slice(0, 10);
+    fs.writeFileSync(path.join(backupDir, `state_${date}.json`), text, 'utf-8');
+    return { ok: true, folder: path.basename(backupDir) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Save an individual file (from IndexedDB) to the files/ subfolder
+ipcMain.handle('disk-save-file', (event, fileId, base64Data) => {
+  if (!backupDir) backupDir = getBackupDir();
+  if (!backupDir) return { ok: false };
+  try {
+    const filesDir = path.join(backupDir, 'files');
+    if (!fs.existsSync(filesDir)) fs.mkdirSync(filesDir, { recursive: true });
+    const filePath = path.join(filesDir, fileId);
+    // Only write if the file doesn't exist or is a different size
+    const buf = Buffer.from(base64Data.split(',').pop(), 'base64');
+    if (fs.existsSync(filePath)) {
+      const existing = fs.statSync(filePath);
+      if (existing.size === buf.length) return { ok: true, skipped: true };
+    }
+    fs.writeFileSync(filePath, buf);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Save the files_index.json
+ipcMain.handle('disk-save-file-index', (event, indexJson) => {
+  if (!backupDir) backupDir = getBackupDir();
+  if (!backupDir) return { ok: false };
+  try {
+    fs.writeFileSync(path.join(backupDir, 'files_index.json'), indexJson, 'utf-8');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Get the backup folder name for display
+ipcMain.handle('disk-get-backup-info', () => {
+  if (!backupDir) backupDir = getBackupDir();
+  return backupDir ? { folder: path.basename(backupDir), path: backupDir } : null;
+});
+
+// Read state.json from disk (for startup restore)
+ipcMain.handle('disk-read-state', () => {
+  if (!backupDir) backupDir = getBackupDir();
+  if (!backupDir) return null;
+  const statePath = path.join(backupDir, 'state.json');
+  try {
+    if (!fs.existsSync(statePath)) return null;
+    return fs.readFileSync(statePath, 'utf-8');
+  } catch (e) { return null; }
+});
+
+// Read files_index.json from disk
+ipcMain.handle('disk-read-file-index', () => {
+  if (!backupDir) backupDir = getBackupDir();
+  if (!backupDir) return null;
+  const idxPath = path.join(backupDir, 'files_index.json');
+  try {
+    if (!fs.existsSync(idxPath)) return null;
+    return fs.readFileSync(idxPath, 'utf-8');
+  } catch (e) { return null; }
+});
+
+// Read a single file from files/ as base64 data URL
+ipcMain.handle('disk-read-file', (event, fileId) => {
+  if (!backupDir) backupDir = getBackupDir();
+  if (!backupDir) return null;
+  const sanitized = path.basename(fileId);
+  const filePath = path.join(backupDir, 'files', sanitized);
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const buf = fs.readFileSync(filePath);
+    return buf.toString('base64');
+  } catch (e) { return null; }
+});
+
 // App lifecycle
 app.whenReady().then(() => {
   createWindow();
