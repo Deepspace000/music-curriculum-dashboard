@@ -1,0 +1,46 @@
+{
+  "name": "music-curriculum-dashboard",
+  "version": "3.0.0",
+  "description": "Music Curriculum Dashboard - Windows Desktop App",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable",
+    "build-installer": "electron-builder --win nsis"
+  },
+  "author": "Mr R",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.mrr.music-curriculum-dashboard",
+    "productName": "Music Curriculum Dashboard",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app.html",
+      "icon.ico"
+    ],
+    "extraResources": [],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "icon.ico"
+    },
+    "portable": {
+      "artifactName": "MusicCurriculumDashboard.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "artifactName": "MusicCurriculumDashboard-Setup.exe"
+    }
+  }
+}

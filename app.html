@@ -1,0 +1,2977 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Music Curriculum Dashboard v3.0 (Master Sync)</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --light: #ecf0f1;
+            --highlight: #f1c40f;
+            --text: #333;
+            --sidebar-width: 350px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 0;
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+        }
+
+        /* --- SIDEBAR --- */
+        #sidebar {
+            width: var(--sidebar-width);
+            background: white;
+            border-right: 1px solid #ccc;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        #sidebar.collapsed {
+            display: none;
+        }
+
+        /* --- RESIZER --- */
+        #resizer {
+            width: 5px;
+            background: #ddd;
+            cursor: col-resize;
+            flex-shrink: 0;
+            z-index: 11;
+            transition: background 0.2s;
+        }
+
+        #resizer:hover,
+        #resizer.resizing {
+            background: var(--accent);
+        }
+
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            background: var(--primary);
+            color: white;
+            text-align: center;
+        }
+
+        select#year-select {
+            font-size: 1.3rem;
+            font-weight: bold;
+            padding: 6px;
+            width: 100%;
+            border-radius: 8px;
+            border: none;
+            background: rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            margin-bottom: 0;
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+        }
+
+        #lesson-container {
+            padding: 10px;
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+
+        /* Lesson Blocks */
+        details.lesson-block {
+            background: white;
+            border: 1px solid #ddd;
+            margin-bottom: 10px;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        details.lesson-block[open] summary {
+            background-color: var(--light);
+            border-bottom: 1px solid #ddd;
+            font-weight: bold;
+        }
+
+        summary {
+            padding: 15px;
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1.1rem;
+            transition: background 0.2s;
+        }
+
+        summary:hover {
+            background-color: #f9f9f9;
+        }
+
+        summary::-webkit-details-marker {
+            display: none;
+        }
+
+        summary::after {
+            content: '+';
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+
+        details[open] summary::after {
+            content: '-';
+        }
+
+        .lesson-content {
+            padding: 10px;
+            background: #fafafa;
+        }
+
+        .lesson-title-edit {
+            width: 80%;
+            border: none;
+            font-size: 1.1rem;
+            font-weight: bold;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .lesson-title-edit:focus {
+            background: white;
+            outline: 2px solid var(--accent);
+            cursor: text;
+        }
+
+        /* Resource List & Drag/Drop */
+        .resource-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .resource-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px;
+            background: white;
+            border: 1px solid #eee;
+            margin-bottom: 5px;
+            border-radius: 4px;
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .resource-item:active {
+            cursor: grabbing;
+        }
+
+        .resource-item.dragging {
+            opacity: 0.5;
+            background: #e8f6f3;
+            border: 2px dashed var(--accent);
+        }
+
+        .resource-item.drag-over {
+            border-top: 3px solid var(--accent);
+        }
+
+        .drag-handle-icon {
+            color: #bdc3c7;
+            margin-right: 8px;
+            font-size: 1.2rem;
+            cursor: grab;
+            user-select: none;
+        }
+
+        .resource-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            flex-grow: 1;
+            text-align: left;
+            margin-right: 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: background 0.3s;
+        }
+
+        .resource-btn:hover {
+            background: #2980b9;
+        }
+
+        .resource-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.8rem;
+            color: #7f8c8d;
+        }
+
+        .action-link {
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .action-link:hover {
+            color: var(--accent);
+        }
+
+        .delete-x {
+            color: #e74c3c;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+
+        /* --- STAGE --- */
+        #stage {
+            flex-grow: 1;
+            background: #222;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            height: 100vh;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        #stage-header {
+            height: 50px;
+            background: #333;
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 15px;
+            justify-content: space-between;
+            border-bottom: 1px solid #444;
+            flex-shrink: 0;
+        }
+
+        #stage-content {
+            flex-grow: 1;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: block;
+        }
+
+        img {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .toggle-sidebar-btn {
+            background: transparent;
+            border: 1px solid #777;
+            color: white;
+            padding: 5px 10px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .toggle-sidebar-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #777;
+        }
+
+        .empty-state h1 {
+            color: #aaa;
+            margin-bottom: 10px;
+        }
+
+        .btn-add {
+            width: 100%;
+            padding: 12px;
+            background: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        .btn-add:hover {
+            background: #219150;
+        }
+
+        .btn-map {
+            background: var(--highlight);
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            color: var(--primary);
+            width: 100%;
+            margin-top: 10px;
+            font-size: 1rem;
+        }
+
+        /* --- SYNC BUTTONS --- */
+        .sync-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #ddd;
+        }
+
+        .btn-export {
+            flex: 1;
+            background: #8e44ad;
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        .btn-import {
+            flex: 1;
+            background: #2980b9;
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        .btn-save {
+            width: 100%;
+            padding: 15px;
+            background: #e67e22;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1.1rem;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        /* --- BOTTOM MENU: one button, everything else inside --- */
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+        #menu-dock { flex-shrink: 0; }
+        #menu-btn {
+            padding: 9px 12px; font-size: 1rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+            background: var(--primary); color: #fff; border: none; border-radius: 6px;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        #menu-btn:hover { background: #34495e; }
+        #menu-dot { width: 11px; height: 11px; border-radius: 50%; background: #95a5a6; display: inline-block; border: 2px solid #fff; }
+        #menu-note { font-size: 0.7rem; font-weight: normal; opacity: 0.85; }
+        #menu-panel {
+            display: none; position: fixed; left: 8px; top: 62px; z-index: 300; color: var(--text); text-align: left;
+            width: calc(var(--sidebar-width) - 16px); max-height: calc(100vh - 78px); overflow-y: auto;
+            background: #fff; border: 1px solid #bbb; border-radius: 8px; padding: 12px;
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+        }
+        #menu-panel .btn-add, #menu-panel .btn-map { margin-top: 0; margin-bottom: 8px; display: block; }
+        #menu-panel hr { border: none; border-top: 1px solid #e3e3e3; margin: 10px 0; }
+
+        /* Concept Map Overlay */
+        #concept-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            background: #2c3e50;
+            z-index: 2000;
+            color: white;
+            padding: 40px;
+            overflow-y: auto;
+        }
+
+        .concept-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 30px;
+            margin-top: 30px;
+            height: auto;
+        }
+
+        .concept-card {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .concept-card h3 {
+            color: var(--highlight);
+            margin-top: 0;
+            border-bottom: 1px solid #555;
+            padding-bottom: 10px;
+        }
+
+        .concept-card textarea {
+            flex-grow: 1;
+            min-height: 150px;
+            background: transparent;
+            border: none;
+            color: white;
+            font-family: inherit;
+            resize: none;
+            font-size: 1.1rem;
+            line-height: 1.5;
+        }
+
+        .concept-card textarea:focus {
+            outline: none;
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        /* Week-by-week view inside the semester map */
+        #week-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            gap: 16px;
+            padding-bottom: 40px;
+        }
+        .week-card {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .week-card.empty { opacity: 0.4; }
+        .week-card h4 { margin: 0 0 8px; font-size: 1rem; color: var(--highlight); }
+        .week-card h4 small { color: #cfd8dc; font-weight: normal; font-size: 0.8rem; }
+        .week-chip {
+            display: block; width: 100%; text-align: left; margin: 0 0 6px;
+            padding: 7px 10px; border: none; border-radius: 6px; cursor: pointer;
+            background: rgba(52, 152, 219, 0.85); color: #fff; font-size: 0.9rem;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .week-chip:hover { background: #3498db; }
+        .week-none { font-size: 0.85rem; color: #b0bec5; font-style: italic; }
+
+        .close-overlay {
+            position: absolute;
+            top: 20px;
+            right: 40px;
+            font-size: 3rem;
+            cursor: pointer;
+            color: white;
+            line-height: 1;
+        }
+
+        #loading-screen {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 9999;
+            color: white;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+
+        /* =====================================================================
+           THEMES. Everything below is driven by these variables; the Theme button
+           swaps the values. The defaults are the "Midnight" look.
+           Only colours, fonts, shapes and shine live here; nothing changes how the app works.
+           ===================================================================== */
+        :root {
+            --font: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            --r: 8px;             /* boxes: lessons, panels */
+            --rs: 6px;            /* buttons and small boxes */
+            --gloss-a: .42;       /* how shiny the buttons are */
+
+            --bg: #0b0924;
+            --side-a: #1c1565; --side-b: #2a1a7a; --side-c: #130e3d;
+            --edge: rgba(0, 229, 255, .45); --glow: rgba(0, 229, 255, .16);
+            --resizer: linear-gradient(180deg, #00e5ff, #7b2ff7 50%, #ff2d95);
+            --head-a: #6a11cb; --head-b: #2575fc; --head-c: #00d4ff;
+            --sel-a: #ffffff; --sel-b: #e3dcff; --sel-fg: #2a1a7a;
+            --menu-a: #ff2d95; --menu-b: #b02cff; --menu-c: #5b3bff; --menu-glow: rgba(255, 45, 149, .6);
+            --card: rgba(255, 255, 255, .08); --card-line: rgba(255, 255, 255, .22); --card-fg: #ffffff;
+            --open-a: #6a11cb; --open-b: #2575fc;
+            --content-bg: rgba(8, 5, 40, .55);
+            --item: rgba(255, 255, 255, .09); --item-line: rgba(255, 255, 255, .18);
+            --slot: #00e5ff; --slot-bg: rgba(0, 229, 255, .06);
+            --ready-a: #00c6ff; --ready-b: #5b3bff;
+            --add: #00c896; --map: #ffc83d; --map-fg: #3a2400; --save: #ff2d95; --export: #7b2ff7; --import: #0d8bff;
+            --stage-a: #1d1670; --stage-b: #0f0b3a; --stage-c: #070518; --stage-fg: #e9e4ff; --stage-sub: #b7aef0;
+            --bar-a: #24187a; --bar-b: #15104a; --bar-fg: #ffffff;
+            --panel-a: #ffffff; --panel-b: #efeaff; --panel-line: #7b2ff7; --panel-fg: #1d1b3a;
+            --overlay-a: #2a1a7a; --overlay-b: #130e3d; --overlay-c: #0a0724; --gold: #ffc83d;
+            --handle: #b9aef0; --link: #cfc6ff; --del: #ff6b9e;
+
+            /* text colours on the coloured buttons; the app picks light or dark per theme (see adaptText) */
+            --menu-fg: #fff; --ready-fg: #fff; --add-fg: #fff; --save-fg: #fff; --export-fg: #fff; --import-fg: #fff; --open-fg: #fff;
+            --menu-ts: 0 1px 2px rgba(0,0,0,.5); --ready-ts: 0 1px 2px rgba(0,0,0,.45); --add-ts: 0 1px 2px rgba(0,0,0,.35);
+            --save-ts: 0 1px 2px rgba(0,0,0,.35); --export-ts: 0 1px 2px rgba(0,0,0,.35); --import-ts: 0 1px 2px rgba(0,0,0,.35); --open-ts: 0 1px 2px rgba(0,0,0,.4);
+
+            --primary: var(--head-a); --accent: var(--slot); --highlight: var(--gold);
+            --light: var(--sel-b); --text: var(--panel-fg);
+            --gloss: linear-gradient(180deg, rgba(255,255,255,var(--gloss-a)) 0%, rgba(255,255,255,calc(var(--gloss-a) * .3)) 48%, rgba(255,255,255,0) 52%);
+            --glow-cyan: 0 0 14px var(--edge);
+        }
+
+        body { background: var(--bg); font-family: var(--font); }
+        button, select, input, textarea { font-family: inherit; }
+
+        /* --- sidebar --- */
+        #sidebar {
+            background: linear-gradient(180deg, var(--side-a) 0%, var(--side-b) 42%, var(--side-c) 100%);
+            border-right: 1px solid var(--edge);
+            box-shadow: 6px 0 34px var(--glow);
+        }
+        #resizer { background: var(--resizer); }
+        #resizer:hover, #resizer.resizing { background: var(--resizer); filter: brightness(1.3); }
+
+        .header-controls {
+            background:
+                var(--gloss),
+                linear-gradient(120deg, var(--head-a) 0%, var(--head-b) 55%, var(--head-c) 100%);
+            box-shadow: 0 4px 18px var(--glow), inset 0 -1px 0 rgba(255,255,255,.35);
+            position: relative;
+            overflow: visible;
+        }
+        select#year-select {
+            background: linear-gradient(180deg, var(--sel-a), var(--sel-b));
+            color: var(--sel-fg);
+            border-radius: var(--rs);
+            box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgba(0, 0, 0, .35);
+            letter-spacing: 1px;
+        }
+
+        /* --- menu button + panel --- */
+        #menu-btn {
+            background: var(--gloss), linear-gradient(135deg, var(--menu-a) 0%, var(--menu-b) 55%, var(--menu-c) 100%);
+            border-radius: var(--rs);
+            box-shadow: 0 0 16px var(--menu-glow), inset 0 1px 0 rgba(255,255,255,.65), 0 3px 8px rgba(0,0,0,.4);
+            color: var(--menu-fg);
+            text-shadow: var(--menu-ts);
+            transition: transform .15s, box-shadow .15s, filter .15s;
+        }
+        #menu-btn:hover { background: var(--gloss), linear-gradient(135deg, var(--menu-a) 0%, var(--menu-b) 55%, var(--menu-c) 100%); filter: brightness(1.15); transform: translateY(-1px); }
+        #menu-btn:active { transform: translateY(1px); }
+        #menu-panel {
+            background: linear-gradient(180deg, var(--panel-a) 0%, var(--panel-b) 100%);
+            color: var(--panel-fg);
+            border: 2px solid var(--panel-line);
+            border-radius: var(--r);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, .5), 0 0 22px var(--glow);
+        }
+        #menu-panel hr { border-top-color: rgba(0, 0, 0, .12); }
+        #menu-panel input[type=checkbox] { accent-color: var(--panel-line); }
+
+        /* --- lessons --- */
+        #lesson-container::-webkit-scrollbar { width: 10px; }
+        #lesson-container::-webkit-scrollbar-track { background: rgba(0, 0, 0, .18); border-radius: var(--rs); }
+        #lesson-container::-webkit-scrollbar-thumb { background: linear-gradient(180deg, var(--head-c), var(--head-a)); border-radius: var(--rs); }
+        details.lesson-block {
+            background: var(--card);
+            border: 1px solid var(--card-line);
+            border-radius: var(--r);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255,255,255,.25);
+            color: var(--card-fg);
+            transition: box-shadow .2s, border-color .2s, transform .15s;
+        }
+        details.lesson-block:hover { border-color: var(--slot); box-shadow: 0 0 16px var(--glow), 0 2px 10px rgba(0,0,0,.25); }
+        details.lesson-block[open] summary {
+            background: var(--gloss), linear-gradient(90deg, var(--open-a), var(--open-b));
+            color: var(--open-fg);
+        }
+        details.lesson-block[open] { border-color: var(--slot); box-shadow: 0 0 20px var(--glow); }
+        .lesson-title-edit { color: var(--card-fg); }
+        details[open] .lesson-title-edit { color: var(--open-fg); text-shadow: var(--open-ts); }
+        .lesson-title-edit:focus { background: #fff; color: #1d1b3a; text-shadow: none; outline: 2px solid var(--gold); }
+        summary { color: var(--card-fg); }
+        .lesson-content { background: var(--content-bg); }
+        .lesson-content > div[style] {
+            border: 2px dashed var(--slot) !important;
+            color: var(--slot) !important;
+            border-radius: var(--rs) !important;
+            background: var(--slot-bg);
+            transition: background .2s, box-shadow .2s;
+        }
+        .lesson-content > div[style]:hover { box-shadow: var(--glow-cyan); filter: brightness(1.1); }
+
+        .resource-item {
+            background: var(--item);
+            border: 1px solid var(--item-line);
+            border-radius: var(--rs);
+        }
+        .resource-item.dragging { background: var(--slot-bg); border: 2px dashed var(--slot); }
+        .resource-item.drag-over { border-top: 3px solid var(--gold); }
+        .drag-handle-icon { color: var(--handle); }
+        .resource-btn {
+            background-image: var(--gloss) !important;
+            border-radius: var(--rs);
+            font-weight: 600;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 8px rgba(0,0,0,.35);
+            transition: filter .15s, transform .15s, box-shadow .15s;
+        }
+        .resource-btn:hover { filter: brightness(1.18); transform: translateY(-1px); }
+        /* the "ready" colour (set by the app as plain blue) takes the theme's colours;
+           red (missing), grey (empty) and amber (saving) keep telling you their state */
+        .resource-btn[style*="rgb(52, 152, 219)"] {
+            color: var(--ready-fg); text-shadow: var(--ready-ts);
+            background-image: var(--gloss), linear-gradient(135deg, var(--ready-a) 0%, var(--ready-b) 100%) !important;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 12px var(--glow), 0 3px 8px rgba(0,0,0,.35);
+        }
+        .resource-actions { color: var(--link); }
+        .action-link:hover { color: var(--slot); }
+        .delete-x { color: var(--del); }
+
+        /* --- buttons --- */
+        .btn-add, .btn-map, .btn-save, .btn-export, .btn-import {
+            background-image: var(--gloss);
+            border-radius: var(--rs);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 3px 10px rgba(0,0,0,.3);
+            transition: filter .15s, transform .15s, box-shadow .15s;
+        }
+        .btn-add:hover, .btn-map:hover, .btn-save:hover, .btn-export:hover, .btn-import:hover { filter: brightness(1.14); transform: translateY(-1px); }
+        .btn-add:active, .btn-map:active, .btn-save:active, .btn-export:active, .btn-import:active { transform: translateY(1px); }
+        .btn-add, .btn-add:hover { background-color: var(--add); color: var(--add-fg); text-shadow: var(--add-ts); }
+        .btn-map { background-color: var(--map); color: var(--map-fg); text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+        .btn-save { background-color: var(--save); color: var(--save-fg); text-shadow: var(--save-ts); }
+        .btn-export { background-color: var(--export); color: var(--export-fg); text-shadow: var(--export-ts); }
+        .btn-import { background-color: var(--import); color: var(--import-fg); text-shadow: var(--import-ts); }
+
+        /* --- stage --- */
+        #stage { background: radial-gradient(ellipse at 50% 30%, var(--stage-a) 0%, var(--stage-b) 55%, var(--stage-c) 100%); }
+        #stage-header {
+            background: linear-gradient(180deg, var(--bar-a), var(--bar-b));
+            color: var(--bar-fg);
+            border-bottom: 1px solid var(--edge);
+            box-shadow: 0 2px 16px var(--glow);
+        }
+        #now-playing { color: var(--bar-fg) !important; }
+        .toggle-sidebar-btn {
+            color: var(--bar-fg);
+            border: 1px solid var(--edge);
+            border-radius: var(--rs);
+            background: var(--glow);
+            transition: box-shadow .15s, background .15s;
+        }
+        .toggle-sidebar-btn:hover { background: var(--edge); box-shadow: var(--glow-cyan); }
+        .empty-state h1 { color: var(--stage-fg); text-shadow: 0 0 22px var(--glow); }
+        .empty-state { color: var(--stage-sub); }
+
+        /* --- semester map --- */
+        #concept-overlay { background: radial-gradient(ellipse at 50% 0%, var(--overlay-a) 0%, var(--overlay-b) 60%, var(--overlay-c) 100%); }
+        #overlay-title, #concept-overlay h1 { text-shadow: 0 0 24px var(--glow); }
+        .concept-card { border-radius: var(--r); background: rgba(255,255,255,.07); border: 1px solid var(--edge); box-shadow: 0 0 18px var(--glow), inset 0 1px 0 rgba(255,255,255,.15); }
+        .concept-card h3 { color: var(--gold); border-bottom-color: rgba(255,255,255,.2); }
+        .week-card { border-radius: var(--r); background: rgba(255,255,255,.08); border: 1px solid var(--edge); box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 2px 10px rgba(0,0,0,.3); }
+        .week-card h4 { color: var(--gold); }
+        .week-chip {
+            border-radius: var(--rs);
+            background: var(--gloss), linear-gradient(135deg, var(--ready-a) 0%, var(--ready-b) 100%);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 2px 8px rgba(0,0,0,.4);
+            font-weight: 600; color: var(--ready-fg); text-shadow: var(--ready-ts);
+            transition: filter .15s, transform .15s;
+        }
+        .week-chip:hover { background: var(--gloss), linear-gradient(135deg, var(--ready-a) 0%, var(--ready-b) 100%); filter: brightness(1.2); transform: translateY(-1px); }
+        .close-overlay { text-shadow: 0 0 14px var(--menu-glow); }
+        .close-overlay:hover { color: var(--menu-a); }
+
+        /* --- the quiet shimmer on the top bar --- */
+        @keyframes sheen {
+            0%   { background-position: -160% 0, 0 0, 0 0; }
+            60%  { background-position: 260% 0, 0 0, 0 0; }
+            100% { background-position: 260% 0, 0 0, 0 0; }
+        }
+        .header-controls {
+            background:
+                linear-gradient(105deg, rgba(255,255,255,0) 40%, rgba(255,255,255,.28) 50%, rgba(255,255,255,0) 60%) -160% 0 / 60% 100% no-repeat,
+                var(--gloss),
+                linear-gradient(120deg, var(--head-a) 0%, var(--head-b) 55%, var(--head-c) 100%);
+            animation: sheen 7s ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) { .header-controls { animation: none; } }
+
+        /* --- dragging apps between lessons --- */
+        details.lesson-block.drop-target {
+            outline: 3px dashed #ffc83d;
+            box-shadow: 0 0 22px rgba(255, 200, 61, .75);
+        }
+        /* each app: the whole name on top, its small actions underneath */
+        .resource-item { flex-wrap: wrap; row-gap: 4px; }
+        .resource-item .resource-btn {
+            flex: 1 1 0; min-width: 0; margin-right: 0;
+            white-space: normal; overflow: visible; text-overflow: clip;   /* long names wrap instead of being cut off */
+            overflow-wrap: anywhere; line-height: 1.25;
+        }
+        .resource-item .resource-actions { flex-basis: 100%; justify-content: flex-end; gap: 14px; margin-top: 0; }
+        #toast {
+            position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px);
+            background: linear-gradient(135deg, var(--head-a), var(--menu-c)); color: #fff; padding: 10px 18px;
+            border-radius: 24px; font-size: 0.95rem; z-index: 5000; opacity: 0; pointer-events: none;
+            box-shadow: 0 6px 24px rgba(0,0,0,.5), 0 0 16px rgba(0, 229, 255, .5);
+            transition: opacity .25s, transform .25s; max-width: 80vw; text-align: center;
+        }
+        #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* in-page message box (replaces alert/confirm for backup and restore) */
+        #dlg-overlay { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, .72); z-index: 10050; align-items: center; justify-content: center; }
+        #dlg-box {
+            background: linear-gradient(180deg, var(--panel-a), var(--panel-b)); color: var(--panel-fg);
+            border: 2px solid var(--panel-line); border-radius: var(--r); padding: 20px 22px;
+            width: min(580px, 92vw); max-height: 86vh; overflow: auto; font-family: var(--font);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
+        }
+        #dlg-title { font-size: 1.15rem; font-weight: bold; margin: 0 0 10px; }
+        #dlg-text { white-space: pre-wrap; line-height: 1.5; font-size: .95rem; overflow-wrap: anywhere; }
+        #dlg-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+        #dlg-buttons button { padding: 8px 16px; cursor: pointer; border-radius: var(--rs); border: 2px solid var(--panel-line); background: #fff; color: var(--panel-fg); font: inherit; font-weight: bold; }
+        #dlg-buttons button.primary { background: var(--panel-line); color: #fff; }
+    </style>
+</head>
+
+<body>
+
+    <div id="loading-screen">
+        <h2 id="loading-msg">Processing Backup...</h2>
+        <p>Please wait. Do not close the window.</p>
+    </div>
+
+    <div id="toast"></div>
+
+    <div id="dlg-overlay">
+        <div id="dlg-box" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+            <div id="dlg-title"></div>
+            <div id="dlg-text"></div>
+            <div id="dlg-buttons"></div>
+        </div>
+    </div>
+
+    <div id="safety-banner" style="display:none; position:fixed; top:0; left:0; right:0; z-index:9999; background:#c0392b; color:#fff; padding:12px 16px; font-size:0.95rem; box-shadow:0 2px 10px rgba(0,0,0,.4);"></div>
+
+    <div id="sidebar">
+        <div class="header-controls">
+            <label for="year-select" class="sr-only">Select Class</label>
+        <div id="menu-dock">
+            <button id="menu-btn" onclick="toggleMenu(event)" title="Menu">
+                <span id="menu-dot"></span> ☰ Menu
+            </button>
+
+            <div id="menu-panel">
+                <button class="btn-add closes-menu" onclick="addNewLesson()">+ New Lesson Section</button>
+                <button class="btn-map closes-menu" onclick="toggleConceptMap()">📋 View Semester Map</button>
+
+                <hr>
+                <button class="btn-save" onclick="manualSaveAndExit()">💾 Save & Exit</button>
+                <p id="save-status" style="font-size:0.75rem; text-align:center; margin:6px 0 0;"></p>
+
+                <div class="sync-row">
+                    <button class="btn-export" onclick="exportData()">⬇ Export Master</button>
+                    <button class="btn-import" onclick="document.getElementById('import-input').click()">⬆ Import
+                        Master</button>
+                    <input type="file" id="import-input" style="display:none" accept=".json"
+                        onchange="importData(this)">
+                </div>
+                <p id="export-dest" style="font-size:0.72rem; text-align:center; margin:6px 0 0; color:#555;"></p>
+
+                <div style="margin-top:10px;">
+                    <button id="link-folder-btn" class="btn-import" style="width:100%;" onclick="linkMediaFolder()">🗂 Link Media Folder</button>
+                    <p style="font-size:0.7rem; color:#888; margin-top:4px; text-align:center;">
+                        One-click grant: lets folder-linked apps (e.g. Orchestra Explorer) stream videos from disk without copying.
+                    </p>
+                </div>
+
+                <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; cursor:pointer; margin:2px 0 4px;">
+                    <input type="checkbox" id="opt-autofs" checked style="width:16px; height:16px;">
+                    Go full screen when I open the first app
+                </label>
+
+                <hr>
+                <div id="safety-box" style="margin-top:14px; padding:10px; border:2px solid #27ae60; border-radius:6px; background:#fff; font-size:0.78rem; line-height:1.45;"></div>
+
+                <div style="text-align:center; font-size:0.75rem; color:#999; margin-top:10px;">
+                    <p>Export saves ALL files & lessons to one file.</p>
+                    <button onclick="clearData()"
+                        style="background:transparent; border:none; text-decoration:underline; color:#e74c3c; cursor:pointer;">Reset
+                        App</button>
+                </div>
+            </div>
+        </div>
+            <select id="year-select" onchange="loadYear()">
+                <option value="1">YEAR 1</option>
+                <option value="2">YEAR 2</option>
+                <option value="3">YEAR 3</option>
+                <option value="4">YEAR 4</option>
+                <option value="5">YEAR 5</option>
+                <option value="6">YEAR 6</option>
+            </select>
+        </div>
+
+        <div id="lesson-container">
+        </div>
+
+    </div>
+
+    <div id="resizer"></div>
+
+    <div id="stage">
+        <div id="stage-header">
+            <div style="display:flex; align-items:center; gap:15px;">
+                <button class="toggle-sidebar-btn" onclick="toggleSidebar()" title="Hide/Show Sidebar">
+                    <span id="toggle-icon">◀</span> Sidebar
+                </button>
+                <span id="now-playing" style="font-weight:bold; color:#eee;">No file selected</span>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button id="theme-btn" class="toggle-sidebar-btn" onclick="randomTheme()" title="Press for a new random theme">
+                    🎨 Theme
+                </button>
+                <button class="toggle-sidebar-btn" onclick="goFullScreen()"
+                    title="Go Full Screen">
+                    ⛶ Full Screen
+                </button>
+            </div>
+        </div>
+
+        <div id="stage-content">
+            <div class="empty-state">
+                <h1>Curriculum Lessons</h1>
+                <p style="font-size: 1.2rem;">Select a lesson from the sidebar to begin.</p>
+                <p>Supports: HTML Apps, PDFs, Images</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="concept-overlay">
+        <span class="close-overlay" onclick="toggleConceptMap()">&times;</span>
+        <h1 id="overlay-title" style="text-align:center; font-size: 2.5rem; color: var(--highlight);">Semester Concept
+            Map</h1>
+        <div class="concept-grid">
+            <div class="concept-card">
+                <h3>🎵 Concepts</h3>
+                <textarea id="concept-text-1" placeholder="Enter rhythm, pitch, and theory goals here..."
+                    oninput="saveData()"></textarea>
+            </div>
+            <div class="concept-card">
+                <h3>🎤 Repertoire</h3>
+                <textarea id="concept-text-2" placeholder="List songs and listening pieces here..."
+                    oninput="saveData()"></textarea>
+            </div>
+            <div class="concept-card">
+                <h3>📝 Assessment</h3>
+                <textarea id="concept-text-3" placeholder="Enter assessment tasks and criteria here..."
+                    oninput="saveData()"></textarea>
+            </div>
+        </div>
+
+        <h2 style="text-align:center; color: var(--highlight); margin: 36px 0 6px;">Week by week</h2>
+        <p id="week-summary" style="text-align:center; color:#cfd8dc; margin:0 0 18px;"></p>
+        <div id="week-grid"></div>
+    </div>
+
+    <script>
+        // --- DATABASE (IndexedDB) ---
+        let db;
+        const DB_NAME = "MusicCurriculumDB";
+        const STORE_NAME = "files";
+        const PLUG_STORE = "sub_app_data";
+
+        // The lesson data used to live in localStorage. Pages opened straight
+        // from a folder (file://) all share ONE small localStorage box, and once
+        // that box is full every write throws QuotaExceededError - which killed
+        // both saving and exporting. The data now lives in IndexedDB, beside the
+        // files, and localStorage is only a mirror written when it still fits.
+        const STATE_KEY = 'musicCurriculumData_v5';
+        const STATE_DB_KEY = '__appState_v5';
+        let stateSaveOK = true;
+        let stateSaveNote = '';
+
+        let dbPromise = null;
+        function initDB() {
+            if (dbPromise) return dbPromise;
+
+            dbPromise = new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, 3); // Bump to version 3 for fresh start
+
+                request.onblocked = (e) => {
+                    alert("Database upgrade blocked. Please close other tabs of this app and refresh.");
+                };
+
+                request.onerror = (e) => {
+                    console.error("DB Error", e);
+                    dbPromise = null; // Allow retry
+                    resolve(null);
+                };
+
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME);
+                    }
+                    if (!db.objectStoreNames.contains(PLUG_STORE)) {
+                        db.createObjectStore(PLUG_STORE);
+                    }
+                };
+
+                request.onsuccess = (e) => {
+                    db = e.target.result;
+                    resolve(db);
+                };
+            });
+            return dbPromise;
+        }
+
+        function saveFileToDB(id, file) {
+            return new Promise((resolve, reject) => {
+                if (!db) { reject("DB not initialized"); return; }
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                store.put(file, id);
+                /* resolve only when the write is really committed; a full browser
+                   used to fail silently after the request had "succeeded"      */
+                tx.oncomplete = () => resolve();
+                tx.onerror = tx.onabort = () => reject(tx.error || new Error("The browser could not store this file."));
+            });
+        }
+
+        function getFileFromDB(id) {
+            return new Promise((resolve) => {
+                if (!db) { resolve(null); return; }
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const req = tx.objectStore(STORE_NAME).get(id);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+            });
+        }
+
+        function removeFileFromDB(id) {
+            if (!db) return;
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(id);
+        }
+
+        function getAllFilesFromDB() {
+            return new Promise((resolve) => {
+                if (!db) { resolve([]); return; }
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const store = tx.objectStore(STORE_NAME);
+                const request = store.openCursor();
+                const files = [];
+
+                request.onsuccess = (event) => {
+                    const cursor = event.target.result;
+                    if (cursor) {
+                        files.push({ id: cursor.key, blob: cursor.value });
+                        cursor.continue();
+                    } else {
+                        resolve(files);
+                    }
+                };
+            });
+        }
+
+        async function saveStateToDB(obj) {
+            const database = await initDB();
+            if (!database) return false;
+            return new Promise((resolve) => {
+                try {
+                    const tx = database.transaction(PLUG_STORE, 'readwrite');
+                    tx.objectStore(PLUG_STORE).put(JSON.parse(JSON.stringify(obj)), STATE_DB_KEY);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = tx.onabort = () => resolve(false);
+                } catch (e) { resolve(false); }
+            });
+        }
+
+        async function loadStateFromDB() {
+            const database = await initDB();
+            if (!database) return null;
+            return new Promise((resolve) => {
+                try {
+                    const req = database.transaction(PLUG_STORE, 'readonly')
+                                        .objectStore(PLUG_STORE).get(STATE_DB_KEY);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                } catch (e) { resolve(null); }
+            });
+        }
+
+        // Small, best-effort writes: never let a full box throw.
+        function safeLocalSet(key, value) {
+            try { localStorage.setItem(key, value); return true; }
+            catch (e) { return false; }
+        }
+
+        function showSaveStatus() {
+            const el = document.getElementById('save-status');
+            if (!el) return;
+            el.textContent = stateSaveOK
+                ? 'Saved in this browser · ' + new Date().toLocaleTimeString()
+                : 'NOT SAVED – ' + stateSaveNote + ' Use Export Master to keep your work.';
+            el.style.color = stateSaveOK ? '#27ae60' : '#e74c3c';
+            el.style.fontWeight = stateSaveOK ? 'normal' : 'bold';
+        }
+
+        // --- IMPORT/EXPORT HELPERS ---
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        function base64ToBlob(dataUrl) {
+            // DataURL format is "data:image/png;base64,....."; fetch turns it straight into a Blob.
+            // If the browser refuses a very large one, decode it by hand in small slices.
+            return fetch(dataUrl).then(res => res.blob()).catch(() => {
+                const comma = dataUrl.indexOf(',');
+                const mime = (/^data:([^;,]*)/.exec(dataUrl) || [])[1] || '';
+                const b64 = dataUrl.slice(comma + 1);
+                const parts = [];
+                for (let i = 0; i < b64.length; i += 4 * 262144) {
+                    const bin = atob(b64.slice(i, i + 4 * 262144));
+                    const u = new Uint8Array(bin.length);
+                    for (let j = 0; j < bin.length; j++) u[j] = bin.charCodeAt(j);
+                    parts.push(u);
+                }
+                return new Blob(parts, { type: mime });
+            });
+        }
+
+        // --- IN-PAGE MESSAGE BOX ---
+        // Used instead of alert()/confirm(): Chrome lets a tab switch those off ("prevent this page from
+        // creating more dialogs"), and then a confirm() silently answers "no" and an import never starts.
+        function dlg(title, text, buttons) {
+            return new Promise(resolve => {
+                const ov = document.getElementById('dlg-overlay');
+                document.getElementById('dlg-title').textContent = title;
+                document.getElementById('dlg-text').textContent = text;
+                const bar = document.getElementById('dlg-buttons');
+                bar.textContent = '';
+                (buttons || [{ label: 'OK', value: true, primary: true }]).forEach(b => {
+                    const el = document.createElement('button');
+                    el.textContent = b.label;
+                    if (b.primary) el.className = 'primary';
+                    el.onclick = () => { ov.style.display = 'none'; resolve(b.value); };
+                    bar.appendChild(el);
+                });
+                ov.style.display = 'flex';
+                const first = bar.querySelector('button.primary') || bar.querySelector('button');
+                if (first) first.focus();
+            });
+        }
+
+        function summariseAppData(ad) {
+            let classes = 0, lessons = 0, apps = 0;
+            Object.values(ad || {}).forEach(y => {
+                if (!y || !Array.isArray(y.lessons)) return;
+                classes++; lessons += y.lessons.length;
+                y.lessons.forEach(l => { apps += ((l && l.resources) || []).filter(r => r).length; });
+            });
+            return { classes: classes, lessons: lessons, apps: apps };
+        }
+
+        function describeReadError(e, file) {
+            const mb = (file.size / 1048576).toFixed(0) + ' MB';
+            const n = e && e.name, m = (e && e.message) || String(e);
+            if (n === 'NotReadableError' || n === 'NotFoundError')
+                return 'Chrome could not read "' + file.name + '". It may have been moved or renamed, be open in another program, or still be syncing from OneDrive. Copy it into your Downloads folder and choose it again.\n\n(' + m + ')';
+            if (n === 'RangeError' || /string length|memory/i.test(m))
+                return '"' + file.name + '" (' + mb + ') is too big for the browser to read in one go. Close other tabs and try again.\n\n(' + m + ')';
+            if (n === 'SyntaxError')
+                return '"' + file.name + '" (' + mb + ') is not a complete backup file. A backup that was cut short (full disk, interrupted copy) looks like this.\n\n(' + m + ')';
+            return m;
+        }
+
+        async function exportData() {
+            // Decide where the file goes BEFORE the slow part: choosing a folder needs the click that
+            // started this export, and building a big backup takes long enough to lose it.
+            const exportTarget = await getExportFolder();
+            showLoading("Creating Master Backup...\n(This may take a moment for large files)");
+
+            try {
+                // 1. Save current UI state. The export uses the data held in
+                // memory, so a full browser store can no longer stop a backup.
+                await saveData();
+
+                if (!appData || !Object.keys(appData).length) {
+                    hideLoading();
+                    await dlg('Nothing to export', 'There is no curriculum data to export.');
+                    return;
+                }
+
+                // The backup is built as a list of Blob pieces, never as one giant string: a single
+                // string cannot be longer than about 500 MB, and a big backup used to hit that wall.
+                const pieces = []; let pending = [], pendingLen = 0;
+                const flush = () => { if (pending.length) { pieces.push(new Blob(pending)); pending = []; pendingLen = 0; } };
+                const put = (s) => { pending.push(s); pendingLen += s.length; if (pendingLen > 8e6) flush(); };
+                const skipped = [];
+
+                // 2. Lessons, then every uploaded file as a base64 data URL (so it fits in JSON)
+                put('{"timestamp":' + Date.now() + ',"version":"3.1","appData":' + JSON.stringify(appData) + ',"files":[');
+                const allFiles = await getAllFilesFromDB();
+                let nFiles = 0;
+                for (let i = 0; i < allFiles.length; i++) {
+                    const f = allFiles[i];
+                    showLoading("Creating Master Backup...\nfile " + (i + 1) + " of " + allFiles.length);
+                    try {
+                        const url = await blobToBase64(f.blob);          // "data:application/pdf;base64,...."
+                        const cut = url.indexOf(',') + 1;
+                        put((nFiles ? ',' : '') + '{"id":' + JSON.stringify(f.id) + ',"data":' +
+                            JSON.stringify(url.slice(0, cut)).slice(0, -1) + url.slice(cut) + '"}');
+                        nFiles++;
+                    } catch (err) { skipped.push('file ' + f.id); }
+                }
+
+                // 3. What the apps inside the dashboard saved (uploaded files, boards, song lists...)
+                put('],"plug":[');
+                let nPlug = 0;
+                for (const e of await plugEntries()) {
+                    try {
+                        const value = await encodePlug(e.value, async (b) => ({
+                            __plugBlob: true, data: await blobToBase64(b),
+                            name: b.name || '', type: b.type || '', lastModified: b.lastModified || 0
+                        }));
+                        put((nPlug ? ',' : '') + JSON.stringify({ key: e.key, value: value }));
+                        nPlug++;
+                    } catch (err) { skipped.push('app data "' + e.key + '"'); }
+                }
+                put(']}');
+                flush();
+                const jsonBlob = new Blob(pieces, { type: "application/json" });
+
+                // 4. Save: straight into the chosen folder, or an ordinary download if none
+                const fileName = `Curriculum_Master_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+                let saved = false, savedTo = '', problem = '';
+                if (exportTarget) {
+                    try {
+                        const fh = await exportTarget.getFileHandle(fileName, { create: true });
+                        const w = await fh.createWritable();
+                        await w.write(jsonBlob);
+                        await w.close();
+                        const back = await fh.getFile();                  // read it back: is it all there?
+                        if (back.size !== jsonBlob.size) throw new Error('the saved file is ' + back.size + ' bytes but should be ' + jsonBlob.size);
+                        saved = true; savedTo = exportTarget.name || 'chosen';
+                    } catch (err) {
+                        problem = 'Could not save into the "' + exportTarget.name + '" folder (' + ((err && err.message) || err) + ').';
+                    }
+                }
+                if (!saved) {
+                    const url = URL.createObjectURL(jsonBlob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = fileName;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 120000);
+                }
+
+                const sum = summariseAppData(appData);
+                const mb = (jsonBlob.size / 1048576).toFixed(1) + ' MB';
+                let msg = saved
+                    ? 'Saved ' + fileName + ' (' + mb + ') into the "' + savedTo + '" folder.'
+                    : (problem ? problem + '\n\nThe browser downloaded ' : 'No folder was chosen, so the browser downloaded ') + fileName + ' (' + mb + '): look in your Downloads folder.';
+                msg += '\n\nIt holds ' + sum.apps + ' apps placed in lessons, ' + nFiles + ' files and ' + nPlug + ' app-data entries.';
+                if (skipped.length) msg += '\n\nWARNING: these could not be read and are NOT in the backup: ' + skipped.slice(0, 6).join(', ') + (skipped.length > 6 ? ' and ' + (skipped.length - 6) + ' more' : '') + '.';
+                msg += '\n\nTo load it again: Menu > Import Master.';
+                hideLoading();
+                await dlg(skipped.length ? 'Backup saved, with warnings' : 'Backup saved', msg);
+
+            } catch (e) {
+                console.error(e);
+                hideLoading();
+                await dlg('Export failed', (e && e.message) || String(e));
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // Import Master takes two kinds of file:
+        //  * a Master backup made by Export Master (lessons + every file + app data), or
+        //  * a state.json / state_<date>.json written by the Automatic backup (lessons only; the files
+        //    sit in the "files" folder beside it, so the app asks for that folder).
+        async function importData(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            try {
+                showLoading("Reading " + file.name + "...\nPlease do not close this window.");
+                let data;
+                try {
+                    data = JSON.parse(await file.text());
+                } catch (e) {
+                    console.error(e);
+                    hideLoading();
+                    await dlg('Could not read that file', describeReadError(e, file));
+                    return;
+                }
+                hideLoading();
+
+                if (!data || typeof data !== 'object' || Array.isArray(data) || !data.appData || typeof data.appData !== 'object') {
+                    const keys = (data && typeof data === 'object') ? Object.keys(data).slice(0, 8).join(', ') : typeof data;
+                    await dlg('That is not a Master backup',
+                        '"' + file.name + '" does not hold any lessons (it contains: ' + (keys || 'nothing') + ').\n\n' +
+                        'Choose a file made by Export Master (Curriculum_Master_Backup_....json) or an automatic-backup file (state.json).');
+                    return;
+                }
+
+                const sum = summariseAppData(data.appData);
+                const made = data.timestamp || data.saved;
+                const madeTxt = made ? new Date(made).toLocaleString() : 'unknown date';
+
+                if (!Array.isArray(data.files)) {            // an automatic-backup state file
+                    await importStateFile(file, data, sum, madeTxt);
+                    return;
+                }
+
+                const cur = summariseAppData(appData);
+                const ok = await dlg('Restore this backup?',
+                    'File: ' + file.name + '\nMade: ' + madeTxt + '\nHolds: ' + sum.apps + ' apps placed in lessons, ' + data.files.length + ' files' +
+                    (Array.isArray(data.plug) ? ', ' + data.plug.length + ' app-data entries' : '') + '\n\n' +
+                    '⚠️ This REPLACES the lessons now in the app (' + cur.apps + ' apps placed) and overwrites any file with the same name.',
+                    [{ label: 'Cancel', value: false }, { label: 'Restore this backup', value: true, primary: true }]);
+                if (!ok) return;
+
+                showLoading("Restoring Backup...\nPlease do not close this window.");
+                await initDB();
+
+                // 1. Restore the lesson data
+                appData = data.appData;
+                if (!(await saveStateToDB(appData))) throw new Error('the browser would not store the lessons (is the disk full?)');
+                if (!safeLocalSet(STATE_KEY, JSON.stringify(appData))) {
+                    try { localStorage.removeItem(STATE_KEY); } catch (e) {}
+                }
+
+                // 2. Restore Files, a few at a time; each is let go of once it is stored
+                const failed = [];
+                let next = 0, done = 0;
+                const total = data.files.length;
+                const worker = async () => {
+                    while (next < total) {
+                        const f = data.files[next++];
+                        try {
+                            const blob = await base64ToBlob(f.data);
+                            await saveFileToDB(f.id, blob);
+                        } catch (e) { failed.push('file ' + f.id + ' (' + ((e && e.message) || e) + ')'); }
+                        f.data = null;
+                        if (++done % 10 === 0 || done === total) showLoading("Restoring Backup...\nfile " + done + " of " + total);
+                    }
+                };
+                await Promise.all([worker(), worker(), worker(), worker()]);
+
+                // 3. Restore what the apps saved inside the dashboard (older backups simply have none)
+                let plugDone = 0;
+                if (Array.isArray(data.plug)) {
+                    for (const e of data.plug) {
+                        try {
+                            const value = await decodePlug(e.value, async (m) => makeBlobLike(await base64ToBlob(m.data), m));
+                            await plugPut(e.key, value);
+                            plugDone++;
+                        } catch (err) { failed.push('app data "' + e.key + '" (' + ((err && err.message) || err) + ')'); }
+                    }
+                }
+
+                hideLoading();
+                let msg = 'Restored ' + sum.apps + ' apps placed in lessons, ' + (total - failed.filter(s => s.startsWith('file ')).length) + ' of ' + total + ' files and ' + plugDone + ' app-data entries.';
+                if (failed.length) msg += '\n\nWARNING: these could not be restored: ' + failed.slice(0, 6).join('; ') + (failed.length > 6 ? ' and ' + (failed.length - 6) + ' more' : '') + '.';
+                await dlg(failed.length ? 'Restore finished, with warnings' : 'Restore complete', msg + '\n\nThe page will now reload.');
+                location.reload();
+
+            } catch (e) {
+                console.error(e);
+                hideLoading();
+                await dlg('Import failed', ((e && e.message) || String(e)) + '\n\nThe restore may have stopped part-way. Choose the same file and run Import Master again.');
+            } finally {
+                hideLoading();
+                input.value = '';
+            }
+        }
+
+        async function importStateFile(file, data, sum, madeTxt) {
+            const choice = await dlg('This is an automatic-backup file',
+                '"' + file.name + '" was saved by the Automatic backup on ' + madeTxt + '. It holds your lessons (' + sum.apps + ' apps placed) but not the uploaded files or app data. Those sit in the "files" and "plug" folders next to it in your backup folder (normally MUSIC CONCEPT APPS).\n\n' +
+                'Choose that backup folder and everything is loaded from it, using the lessons in this file.',
+                [{ label: 'Cancel', value: 'no' }, { label: 'Lessons only', value: 'lessons' }, { label: 'Choose backup folder', value: 'folder', primary: true }]);
+            if (choice === 'no') return;
+
+            if (choice === 'folder') {
+                if (!window.showDirectoryPicker) { await dlg('Needs Chrome or Edge', 'Choosing a folder only works in Chrome or Edge on a computer.'); return; }
+                let dir;
+                try { dir = await window.showDirectoryPicker({ id: 'music-autobackup', mode: 'readwrite' }); }
+                catch (e) { return; }                                   // cancelled
+                showLoading('Restoring from your backup folder...');
+                const r = await snRestoreFrom(dir, data);
+                await snStoreHandle(dir);
+                hideLoading();
+                await dlg('Restore complete', 'Restored your lessons and ' + r.files + ' files' + (r.missing ? ' (' + r.missing + ' files were missing from the folder)' : '') + '.\n\nThe page will now reload.');
+                location.reload();
+                return;
+            }
+
+            showLoading('Loading the lessons...');
+            appData = data.appData;
+            if (!(await saveStateToDB(appData))) throw new Error('the browser would not store the lessons (is the disk full?)');
+            if (!safeLocalSet(STATE_KEY, JSON.stringify(appData))) { try { localStorage.removeItem(STATE_KEY); } catch (e) {} }
+            hideLoading();
+            await dlg('Lessons loaded', 'Loaded the lessons only. Apps that need an uploaded file will show as missing until you restore the folder.\n\nThe page will now reload.');
+            location.reload();
+        }
+
+        function showLoading(msg) {
+            document.getElementById('loading-msg').innerText = msg;
+            document.getElementById('loading-screen').style.display = 'flex';
+        }
+        function hideLoading() {
+            document.getElementById('loading-screen').style.display = 'none';
+        }
+
+
+        // --- STATE MANAGEMENT ---
+        let appData = {};
+
+        async function init() {
+            await initDB();
+
+            // Init Resizer
+            initResizer();
+
+            // Init App Structure: the roomy store first, then the old
+            // localStorage copy so nothing saved by earlier versions is lost.
+            let loaded = await loadStateFromDB();
+            if (!loaded) {
+                const saved = localStorage.getItem(STATE_KEY);
+                if (saved) {
+                    try { loaded = JSON.parse(saved); }
+                    catch (e) { console.error("Data corrupted, resetting"); }
+                }
+                if (loaded) await saveStateToDB(loaded);   // carry it across
+            }
+            snWiped = !loaded;
+            if (loaded) appData = loaded; else createDefaultData();
+
+            // RESTORE LAST SELECTED YEAR
+            const lastYear = localStorage.getItem('musicPlanner_lastSelectedYear');
+            if (lastYear) {
+                const select = document.getElementById('year-select');
+                if (select) select.value = lastYear;
+            }
+
+            // Restore Sidebar Width
+            const lastWidth = localStorage.getItem('musicPlanner_sidebarWidth');
+            if (lastWidth) {
+                document.documentElement.style.setProperty('--sidebar-width', lastWidth);
+            }
+
+            loadYear();
+            snStart();
+        }
+
+        function createDefaultData() {
+            appData = {};
+            for (let i = 1; i <= 6; i++) {
+                const defaultLessons = [];
+                // Generates 28 lessons by default
+                for (let j = 1; j <= 28; j++) {
+                    defaultLessons.push({ title: `Lesson ${j}`, resources: [] });
+                }
+
+                appData[i] = {
+                    concepts: ["", "", ""],
+                    lessons: defaultLessons
+                };
+            }
+        }
+
+        function generateUUID() {
+            return 'res_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        }
+
+        function saveData() {
+            const year = document.getElementById('year-select').value;
+
+            // Save Map
+            appData[year].concepts[0] = document.getElementById('concept-text-1').value;
+            appData[year].concepts[1] = document.getElementById('concept-text-2').value;
+            appData[year].concepts[2] = document.getElementById('concept-text-3').value;
+
+            // Save Lessons structure AND Resource Metadata
+            const lessons = [];
+            const blocks = document.querySelectorAll('.lesson-block');
+
+            blocks.forEach(block => {
+                const title = block.querySelector('.lesson-title-edit').value;
+
+                const resourceData = [];
+                block.querySelectorAll('.resource-item').forEach(item => {
+                    if (item.dataset.resourceId) {
+                        resourceData.push({
+                            id: item.dataset.resourceId,
+                            name: item.dataset.resourceName,
+                            type: item.dataset.resourceType
+                        });
+                    } else {
+                        resourceData.push(null);
+                    }
+                });
+
+                lessons.push({ title: title, resources: resourceData });
+            });
+
+            appData[year].lessons = lessons;
+            return persistState();
+        }
+
+        function persistState() {
+            const json = JSON.stringify(appData);
+            return saveStateToDB(appData).then((saved) => {
+                if (saved) {
+                    /* the mirror is a convenience only; if the shared box is full
+                       the stale copy is dropped rather than left to rot          */
+                    if (!safeLocalSet(STATE_KEY, json)) {
+                        try { localStorage.removeItem(STATE_KEY); } catch (e) {}
+                    }
+                    stateSaveOK = true;
+                    stateSaveNote = '';
+                } else {
+                    stateSaveOK = safeLocalSet(STATE_KEY, json);
+                    stateSaveNote = stateSaveOK ? '' : 'this browser has no room left.';
+                }
+                showSaveStatus();
+                snSchedule();
+                return stateSaveOK;
+            });
+        }
+
+        async function manualSaveAndExit() {
+            const ok = await saveData();
+            alert(ok
+                ? "✅ SUCCESS!\n\nAll lessons, text, and files have been saved to this browser."
+                : "⚠️ NOT SAVED\n\nThis browser has no room left to store the lessons.\n\n" +
+                  "Use ⬇ Export Master to save everything to a file instead.");
+        }
+
+        // --- DOM RENDERING ---
+
+        function loadYear() {
+            const year = document.getElementById('year-select').value;
+            safeLocalSet('musicPlanner_lastSelectedYear', year);
+            const container = document.getElementById('lesson-container');
+
+            if (!appData[year]) {
+                appData[year] = { concepts: ["", "", ""], lessons: [] };
+            }
+
+            const data = appData[year];
+
+            document.getElementById('overlay-title').innerText = `Year ${year} Concept Map`;
+            document.getElementById('concept-text-1').value = data.concepts[0] || "";
+            document.getElementById('concept-text-2').value = data.concepts[1] || "";
+            document.getElementById('concept-text-3').value = data.concepts[2] || "";
+
+            container.innerHTML = '';
+
+            while (data.lessons.length < 28) {
+                data.lessons.push({ title: `Lesson ${data.lessons.length + 1}`, resources: [] });
+            }
+
+            data.lessons.forEach((lesson) => {
+                createLessonDOM(lesson.title, lesson.resources || []);
+            });
+        }
+
+        function createLessonDOM(title, resources) {
+            const container = document.getElementById('lesson-container');
+
+            const details = document.createElement('details');
+            details.className = 'lesson-block';
+
+            const summary = document.createElement('summary');
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = title;
+            input.className = 'lesson-title-edit';
+            input.oninput = saveData;
+            input.onclick = (e) => e.stopPropagation();
+
+            const delBtn = document.createElement('span');
+            delBtn.innerHTML = "🗑️";
+            delBtn.style.cursor = "pointer";
+            delBtn.title = "Delete Lesson";
+            delBtn.onclick = (e) => {
+                if (confirm("Delete this lesson section?")) {
+                    details.remove();
+                    saveData();
+                }
+            };
+
+            summary.appendChild(input);
+            summary.appendChild(delBtn);
+
+            const content = document.createElement('div');
+            content.className = 'lesson-content';
+
+            const ul = document.createElement('ul');
+            ul.className = 'resource-list';
+
+            // Add "Add Resource" trigger
+            const addResBox = document.createElement('div');
+            addResBox.style.marginTop = "10px";
+            addResBox.style.padding = "8px";
+            addResBox.style.textAlign = "center";
+            addResBox.style.border = "2px dashed #ccc";
+            addResBox.style.color = "#777";
+            addResBox.style.cursor = "pointer";
+            addResBox.style.borderRadius = "4px";
+            addResBox.innerHTML = "+ Add File Slot";
+            addResBox.onclick = () => { addResourceSlot(ul); saveData(); };
+
+            content.appendChild(ul);
+            content.appendChild(addResBox);
+            details.appendChild(summary);
+            details.appendChild(content);
+
+            container.appendChild(details);
+
+            details.addEventListener('dragover', (e) => {
+                if (!dragSrcEl || dragSrcEl.parentNode === ul) return;      // same lesson: the app slots do the reordering
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                details.classList.add('drop-target');
+            });
+            details.addEventListener('dragleave', (e) => {
+                if (!details.contains(e.relatedTarget)) details.classList.remove('drop-target');
+            });
+            details.addEventListener('drop', (e) => {
+                details.classList.remove('drop-target');
+                if (!dragSrcEl || dragSrcEl.parentNode === ul) return;
+                e.preventDefault();
+                dropIntoList(dragSrcEl, ul, null);
+            });
+
+            // Render existing slots
+            if (Array.isArray(resources)) {
+                resources.forEach(res => {
+                    addResourceSlot(ul, res);
+                });
+            }
+        }
+
+        function addNewLesson() {
+            createLessonDOM("New Lesson Topic", []);
+            saveData();
+            const last = document.getElementById('lesson-container').lastElementChild;
+            if (last) { last.open = true; last.scrollIntoView({ block: 'nearest' }); }
+        }
+
+        // --- DRAG AND DROP LOGIC ---
+        let dragSrcEl = null;
+
+        function handleDragStart(e) {
+            dragSrcEl = this;
+            e.dataTransfer.effectAllowed = 'copyMove';
+            e.dataTransfer.setData('text/html', this.innerHTML);
+            this.classList.add('dragging');
+        }
+
+        function handleDragOver(e) {
+            if (e.preventDefault) { e.preventDefault(); }
+            /* same lesson = move, another lesson = copy (+ cursor) */
+            e.dataTransfer.dropEffect = (dragSrcEl && dragSrcEl.parentNode !== this.parentNode) ? 'copy' : 'move';
+            return false;
+        }
+
+        function handleDragEnter(e) { this.classList.add('drag-over'); }
+        function handleDragLeave(e) { this.classList.remove('drag-over'); }
+
+        function handleDrop(e) {
+            if (e.stopPropagation) { e.stopPropagation(); }
+            if (e.preventDefault) { e.preventDefault(); }
+            if (!dragSrcEl || dragSrcEl === this) return false;
+
+            const bounding = this.getBoundingClientRect();
+            const after = (e.clientY - (bounding.y + bounding.height / 2)) > 0;
+            dropIntoList(dragSrcEl, this.parentNode, after ? this.nextSibling : this);
+            return false;
+        }
+
+        // Same lesson: just move. Different lesson: leave the original where it is and add a
+        // duplicate (its file is copied under a new id, so the two never affect each other).
+        async function dropIntoList(srcLi, list, ref) {
+            if (srcLi.parentNode === list) {
+                list.insertBefore(srcLi, ref);
+                saveData();
+                return;
+            }
+            const id = srcLi.dataset.resourceId;
+            let data = null;
+            if (id) {
+                const blob = await getFileFromDB(id);
+                if (!blob) { showToast('That file is missing from this browser, so it cannot be copied.'); return; }
+                const newId = generateUUID();
+                try {
+                    await saveFileToDB(newId, blob);
+                } catch (err) {
+                    alert('The copy could NOT be stored: the browser has no room left.\n\nFree some disk space and try again.');
+                    return;
+                }
+                try {
+                    await duplicatePlugData(id, newId);      // uploaded files and settings kept inside the app
+                } catch (err) {
+                    alert('The app was copied, but the files saved inside it could NOT be copied: the browser has no room left.\n\nFree some disk space and drag it again.');
+                }
+                data = { id: newId, name: srcLi.dataset.resourceName, type: srcLi.dataset.resourceType };
+            }
+            await addResourceSlot(list, data);
+            const added = list.lastElementChild;
+            if (added && ref && ref.parentNode === list) list.insertBefore(added, ref);
+            const lesson = list.closest('details');
+            if (lesson) lesson.open = true;
+            saveData();
+            showToast(data ? 'Copied "' + data.name + '" into that lesson.' : 'Added an empty slot to that lesson.');
+        }
+
+        function handleDragEnd(e) {
+            this.classList.remove('dragging');
+            document.querySelectorAll('.drop-target').forEach(d => d.classList.remove('drop-target'));
+            const items = document.querySelectorAll('.resource-item');
+            items.forEach(function (item) {
+                item.classList.remove('drag-over');
+            });
+        }
+
+
+        async function addResourceSlot(listElement, savedResource = null) {
+            const li = document.createElement('li');
+            li.className = 'resource-item';
+
+            // Add Drag Attributes
+            li.draggable = true;
+            li.addEventListener('dragstart', handleDragStart, false);
+            li.addEventListener('dragenter', handleDragEnter, false);
+            li.addEventListener('dragover', handleDragOver, false);
+            li.addEventListener('dragleave', handleDragLeave, false);
+            li.addEventListener('drop', handleDrop, false);
+            li.addEventListener('dragend', handleDragEnd, false);
+
+            // Drag Handle Visual
+            const dragIcon = document.createElement('span');
+            dragIcon.className = 'drag-handle-icon';
+            dragIcon.innerHTML = '⋮⋮';
+            dragIcon.title = 'Drag to reorder, or drag onto another lesson to copy this app there';
+
+            const fileInput = document.createElement('input');
+            fileInput.type = 'file';
+            fileInput.accept = ".html,.htm,.pdf,.jpg,.jpeg,.png,.gif,.webp,.svg";
+            fileInput.style.display = 'none';
+
+            const viewBtn = document.createElement('button');
+            viewBtn.className = 'resource-btn';
+
+            if (savedResource && savedResource.id) {
+                li.dataset.resourceId = savedResource.id;
+                li.dataset.resourceName = savedResource.name;
+                li.dataset.resourceType = savedResource.type;
+
+                viewBtn.innerText = "⏳ Loading " + savedResource.name + "...";
+                viewBtn.style.background = "#bdc3c7";
+
+                const fileBlob = await getFileFromDB(savedResource.id);
+                if (fileBlob) {
+                    const objectURL = URL.createObjectURL(fileBlob);
+                    viewBtn.innerText = "▶ " + savedResource.name;
+                    viewBtn.title = savedResource.name;
+                    viewBtn.style.background = "#3498db";
+                    viewBtn.dataset.url = objectURL;
+                    viewBtn.dataset.type = savedResource.type;
+                } else {
+                    viewBtn.innerText = "❌ File Missing (" + savedResource.name + ")";
+                    viewBtn.style.background = "#e74c3c";
+                }
+            } else {
+                viewBtn.innerText = "📁 Empty Slot (Click to upload)";
+                viewBtn.style.background = "#95a5a6";
+            }
+
+            viewBtn.onclick = () => {
+                if (viewBtn.dataset.url) {
+                    displayResource(viewBtn.dataset.url, viewBtn.dataset.type, viewBtn.innerText, li.dataset.resourceId);
+                } else {
+                    fileInput.click();
+                }
+            };
+
+            fileInput.onchange = async (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const resourceId = generateUUID();
+                    viewBtn.innerText = "💾 Saving " + file.name + "...";
+                    viewBtn.style.background = "#f39c12";
+
+                    try {
+                        await saveFileToDB(resourceId, file);
+                    } catch (err) {
+                        viewBtn.innerText = "❌ Not saved (" + file.name + ")";
+                        viewBtn.style.background = "#e74c3c";
+                        alert("This file could NOT be stored: the browser has no room left.\n\nFree some disk space, then add it again.");
+                        return;
+                    }
+
+                    li.dataset.resourceId = resourceId;
+                    li.dataset.resourceName = file.name;
+                    li.dataset.resourceType = file.type;
+
+                    const objectURL = URL.createObjectURL(file);
+                    viewBtn.innerText = "▶ " + file.name;
+                    viewBtn.title = file.name;
+                    viewBtn.dataset.url = objectURL;
+                    viewBtn.dataset.type = file.type;
+                    viewBtn.style.background = "#3498db";
+
+                    if (file.name.endsWith('.html')) {
+                        displayResource(objectURL, file.type, file.name, resourceId);
+                    }
+                    saveData();
+                }
+            };
+
+            const actions = document.createElement('div');
+            actions.className = 'resource-actions';
+
+            const uploadTrigger = document.createElement('span');
+            uploadTrigger.className = 'action-link';
+            uploadTrigger.innerText = "Change";
+            uploadTrigger.onclick = () => fileInput.click();
+
+            const removeTrigger = document.createElement('span');
+            removeTrigger.className = 'delete-x';
+            removeTrigger.innerHTML = "&times;";
+            removeTrigger.onclick = () => {
+                if (confirm("Delete this file slot?")) {
+                    if (li.dataset.resourceId) {
+                        removeFileFromDB(li.dataset.resourceId);
+                    }
+                    li.remove();
+                    saveData();
+                }
+            };
+
+            actions.appendChild(uploadTrigger);
+            actions.appendChild(removeTrigger);
+            li.appendChild(dragIcon);
+            li.appendChild(fileInput);
+            li.appendChild(viewBtn);
+            li.appendChild(actions);
+
+            listElement.appendChild(li);
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+        }
+
+        // --- EXPORT FOLDER ---------------------------------------------------------------
+        // Export Master can save straight into a folder you pick once (for example your
+        // MUSIC CONCEPT APPS folder). The browser keeps the folder choice; it may ask for
+        // permission again at the start of a visit. Cancel the picker to just download.
+        const EXPORT_HANDLE_KEY = '__exportFolderHandle';
+        let exportDir = null;
+
+        async function idbGetPlug(key) {
+            const database = await initDB(); if (!database) return null;
+            return new Promise(res => {
+                try {
+                    const r = database.transaction(PLUG_STORE, 'readonly').objectStore(PLUG_STORE).get(key);
+                    r.onsuccess = () => res(r.result || null);
+                    r.onerror = () => res(null);
+                } catch (e) { res(null); }
+            });
+        }
+        async function idbPutPlug(key, val) {
+            const database = await initDB(); if (!database) return;
+            await new Promise(res => {
+                try {
+                    const tx = database.transaction(PLUG_STORE, 'readwrite');
+                    tx.objectStore(PLUG_STORE).put(val, key);
+                    tx.oncomplete = tx.onerror = tx.onabort = () => res();
+                } catch (e) { res(); }
+            });
+        }
+        function renderExportDest() {
+            const el = document.getElementById('export-dest');
+            if (!el) return;
+            el.textContent = '';
+            const shown = exportDir || snDir;
+            const where = shown ? 'the "' + shown.name + '" folder' : 'your Downloads folder';
+            el.appendChild(document.createTextNode('Export saves to ' + where + '. '));
+            if (window.showDirectoryPicker) {
+                const a = document.createElement('a');
+                a.href = '#'; a.textContent = shown ? 'Change folder' : 'Choose a folder';
+                a.style.color = '#7b2ff7';
+                a.onclick = (e) => { e.preventDefault(); chooseExportFolder(); };
+                el.appendChild(a);
+            }
+        }
+        async function chooseExportFolder() {
+            if (!window.showDirectoryPicker) { alert('Saving into a folder needs Chrome or Edge on a computer.'); return null; }
+            try {
+                const dir = await window.showDirectoryPicker({ id: 'music-export-folder', mode: 'readwrite' });
+                exportDir = dir;
+                await idbPutPlug(EXPORT_HANDLE_KEY, dir);
+                renderExportDest();
+                return dir;
+            } catch (e) { return null; }      // cancelled: keep the old choice
+        }
+        async function getExportFolder() {
+            if (!window.showDirectoryPicker) return null;
+            try { if (!exportDir) exportDir = await idbGetPlug(EXPORT_HANDLE_KEY); } catch (e) { exportDir = null; }
+            // 1. the folder chosen for Export Master, 2. the Automatic backup folder (normally the same
+            // MUSIC CONCEPT APPS folder) when it is linked: whichever lets the app write to it.
+            const tried = [];
+            for (const dir of [exportDir, snDir]) {
+                if (!dir) continue;
+                try {
+                    let same = false;
+                    for (const t of tried) { if (await t.isSameEntry(dir)) same = true; }
+                    if (same) continue;
+                    tried.push(dir);
+                    let perm = await dir.queryPermission({ mode: 'readwrite' });
+                    if (perm !== 'granted') perm = await dir.requestPermission({ mode: 'readwrite' });
+                    if (perm === 'granted') { renderExportDest(); return dir; }
+                } catch (e) { /* a stale folder handle: try the next one */ }
+            }
+            if (tried.length) return null;        // folders known but permission refused: download normally this time
+            return await chooseExportFolder();    // first export: pick the folder now
+        }
+        idbGetPlug(EXPORT_HANDLE_KEY).then(h => { exportDir = h; renderExportDest(); });
+
+        // --- SUB-APP DATA (what the apps inside the dashboard save, uploaded files included) ---
+        function isInternalPlugKey(k) { return typeof k === 'string' && k.startsWith('__'); }
+
+        async function plugEntries() {
+            const database = await initDB(); const out = [];
+            if (!database) return out;
+            return new Promise(res => {
+                const r = database.transaction(PLUG_STORE, 'readonly').objectStore(PLUG_STORE).openCursor();
+                r.onsuccess = () => {
+                    const c = r.result;
+                    if (!c) { res(out); return; }
+                    if (!isInternalPlugKey(c.key)) out.push({ key: c.key, value: c.value });
+                    c.continue();
+                };
+                r.onerror = () => res(out);
+            });
+        }
+        async function plugPut(key, value) {
+            const database = await initDB(); if (!database) return;
+            await new Promise((res, rej) => {
+                const tx = database.transaction(PLUG_STORE, 'readwrite');
+                tx.objectStore(PLUG_STORE).put(value, key);
+                tx.oncomplete = () => res();
+                tx.onerror = tx.onabort = () => rej(tx.error || new Error('could not store app data'));
+            });
+        }
+
+        // Copy of a value in which every occurrence of oldId (in text) becomes newId. Uploaded files
+        // (Blobs), buffers and dates are carried over as they are.
+        function cloneReplacingId(v, oldId, newId) {
+            if (typeof v === 'string') return v.split(oldId).join(newId);
+            if (v === null || typeof v !== 'object') return v;
+            if (v instanceof Blob || v instanceof ArrayBuffer || ArrayBuffer.isView(v) || v instanceof Date) return v;
+            if (Array.isArray(v)) return v.map(x => cloneReplacingId(x, oldId, newId));
+            const o = {};
+            Object.keys(v).forEach(k => { o[k] = cloneReplacingId(v[k], oldId, newId); });
+            return o;
+        }
+
+        // A dragged app gets a new id; give it its own copy of everything saved under the old one.
+        async function duplicatePlugData(oldId, newId) {
+            if (!oldId || !newId) return 0;
+            const all = await plugEntries();
+            let n = 0;
+            for (const e of all) {
+                if (typeof e.key !== 'string' || !e.key.includes(oldId)) continue;
+                await plugPut(e.key.split(oldId).join(newId), cloneReplacingId(e.value, oldId, newId));
+                n++;
+            }
+            return n;
+        }
+
+        // Turn a value into plain JSON: Blobs / buffers / dates become small marker objects.
+        function bytesToB64(buf) {
+            const u = new Uint8Array(buf.buffer || buf, buf.byteOffset || 0, buf.byteLength);
+            let bin = '';
+            for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+            return btoa(bin);
+        }
+        function b64ToBytes(b64) {
+            const bin = atob(b64); const u = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+            return u;
+        }
+        async function encodePlug(v, encBlob) {
+            if (v instanceof Blob) return await encBlob(v);
+            if (v instanceof ArrayBuffer) return { __plugBuf: 'ArrayBuffer', data: bytesToB64(v) };
+            if (ArrayBuffer.isView(v)) return { __plugBuf: v.constructor.name, data: bytesToB64(v) };
+            if (v instanceof Date) return { __plugDate: v.toISOString() };
+            if (v === null || typeof v !== 'object') return v;
+            if (Array.isArray(v)) { const a = []; for (const x of v) a.push(await encodePlug(x, encBlob)); return a; }
+            const o = {};
+            for (const k of Object.keys(v)) o[k] = await encodePlug(v[k], encBlob);
+            return o;
+        }
+        async function decodePlug(v, decBlob) {
+            if (v === null || typeof v !== 'object') return v;
+            if (v.__plugBlob || v.__plugBlobFile) return await decBlob(v);
+            if (v.__plugBuf) {
+                const u = b64ToBytes(v.data);
+                if (v.__plugBuf === 'ArrayBuffer') return u.buffer;
+                const C = (typeof window[v.__plugBuf] === 'function') ? window[v.__plugBuf] : null;
+                return C && C !== DataView ? new C(u.buffer, 0, Math.floor(u.length / C.BYTES_PER_ELEMENT)) : u;
+            }
+            if (v.__plugDate) return new Date(v.__plugDate);
+            if (Array.isArray(v)) { const a = []; for (const x of v) a.push(await decodePlug(x, decBlob)); return a; }
+            const o = {};
+            for (const k of Object.keys(v)) o[k] = await decodePlug(v[k], decBlob);
+            return o;
+        }
+        function makeBlobLike(blob, m) {
+            return m.name ? new File([blob], m.name, { type: m.type || '', lastModified: m.lastModified || Date.now() })
+                          : blob.slice(0, blob.size, m.type || blob.type || '');
+        }
+
+        // --- THEMES -----------------------------------------------------------------------
+        // Eleven looks: Midnight (the original) plus cute, jellybean, rainbow, cool blue, forest
+        // green, clinical white, sci-fi black, earthy brown, flashy red and random colours.
+        // The Theme button picks a different one at random. The choice is remembered.
+        const THEME_PREF_KEY = '__pref_theme';
+        const THEME_LS_KEY = 'musicPlanner_theme';
+
+        function hsl(h, s, l, a) {
+            h = ((h % 360) + 360) % 360;
+            return 'hsl(' + Math.round(h) + ' ' + Math.round(s) + '% ' + Math.round(l) + '%' + (a !== undefined ? ' / ' + a : '') + ')';
+        }
+        // A dark, glossy palette built from a main hue (h), saturation (sat) and an accent hue (acc).
+        function darkTheme(h, sat, acc, over) {
+            const v = {
+                '--bg': hsl(h, sat, 7),
+                '--side-a': hsl(h, sat, 20), '--side-b': hsl(h, sat - 5, 27), '--side-c': hsl(h, sat, 11),
+                '--edge': hsl(acc, 95, 58, .5), '--glow': hsl(acc, 95, 58, .18),
+                '--resizer': 'linear-gradient(180deg,' + hsl(acc, 95, 58) + ',' + hsl(h, 80, 55) + ' 50%,' + hsl(acc + 160, 90, 58) + ')',
+                '--head-a': hsl(h - 15, sat + 15, 40), '--head-b': hsl(h + 10, sat + 20, 46), '--head-c': hsl(acc, 90, 50),
+                '--sel-a': '#ffffff', '--sel-b': hsl(h, 40, 90), '--sel-fg': hsl(h, sat + 10, 22),
+                '--menu-a': hsl(acc + 160, 90, 52), '--menu-b': hsl(acc + 120, 85, 48), '--menu-c': hsl(h, 75, 46),
+                '--menu-glow': hsl(acc + 160, 90, 55, .6),
+                '--card': 'rgba(255,255,255,.08)', '--card-line': 'rgba(255,255,255,.22)', '--card-fg': '#ffffff',
+                '--open-a': hsl(h - 15, sat + 15, 40), '--open-b': hsl(h + 10, sat + 20, 46),
+                '--content-bg': hsl(h, sat, 8, .6),
+                '--item': 'rgba(255,255,255,.09)', '--item-line': 'rgba(255,255,255,.18)',
+                '--slot': hsl(acc, 95, 65), '--slot-bg': hsl(acc, 95, 60, .07),
+                '--ready-a': hsl(acc, 85, 42), '--ready-b': hsl(h + 20, 75, 38),
+                '--add': hsl(acc + 70, 70, 38), '--map': '#ffc83d', '--map-fg': '#3a2400',
+                '--save': hsl(acc + 180, 85, 48), '--export': hsl(h + 40, 70, 46), '--import': hsl(h - 40, 80, 46),
+                '--stage-a': hsl(h, sat, 20), '--stage-b': hsl(h, sat, 12), '--stage-c': hsl(h, sat, 6),
+                '--stage-fg': '#f2f2ff', '--stage-sub': hsl(h, 40, 75),
+                '--bar-a': hsl(h, sat, 19), '--bar-b': hsl(h, sat, 12), '--bar-fg': '#ffffff',
+                '--panel-a': '#ffffff', '--panel-b': hsl(h, 40, 94), '--panel-line': hsl(acc, 70, 42), '--panel-fg': '#1d1b3a',
+                '--overlay-a': hsl(h, sat, 25), '--overlay-b': hsl(h, sat, 14), '--overlay-c': hsl(h, sat, 7),
+                '--gold': hsl(acc, 95, 76),
+                '--handle': hsl(h, 40, 75), '--link': hsl(acc, 90, 88), '--del': '#ff6b9e',
+                '--r': '8px', '--rs': '6px', '--gloss-a': '.42',
+                '--font': "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif"
+            };
+            return Object.assign(v, over || {});
+        }
+
+        const FONT_STACKS = [
+            "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+            "'Candara', 'Calibri', 'Trebuchet MS', sans-serif",
+            "'Trebuchet MS', 'Lucida Grande', Verdana, sans-serif",
+            "Georgia, 'Times New Roman', serif",
+            "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
+            "'Courier New', Consolas, monospace",
+            "Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif",
+            "'Arial Rounded MT Bold', 'Arial Black', Verdana, sans-serif",
+            "Verdana, Geneva, sans-serif",
+            "'Lucida Console', 'Lucida Sans Typewriter', monospace"
+        ];
+
+        const THEMES = [
+            { id: 'midnight', name: 'Midnight', vars: {} },
+
+            { id: 'cute', name: 'Cute', vars: {
+                '--font': "'Arial Rounded MT Bold', 'Candara', 'Trebuchet MS', sans-serif", '--r': '24px', '--rs': '16px', '--gloss-a': '.55',
+                '--bg': '#ffe9f3',
+                '--side-a': '#fff3f9', '--side-b': '#ffe3f1', '--side-c': '#ffd3e8',
+                '--edge': 'rgba(255,105,180,.6)', '--glow': 'rgba(255,105,180,.28)',
+                '--resizer': 'linear-gradient(180deg,#ff8ac4,#c79bff 50%,#8ad7ff)',
+                '--head-a': '#ff7eb9', '--head-b': '#c77dff', '--head-c': '#7fd8ff',
+                '--sel-a': '#ffffff', '--sel-b': '#ffe0f0', '--sel-fg': '#9a2c68',
+                '--menu-a': '#ff9ccf', '--menu-b': '#ff6fb1', '--menu-c': '#b86bff', '--menu-glow': 'rgba(255,111,177,.6)',
+                '--card': 'rgba(255,255,255,.85)', '--card-line': '#ffb3d9', '--card-fg': '#7a2e57',
+                '--open-a': '#ff7eb9', '--open-b': '#c77dff',
+                '--content-bg': '#fff8fc', '--item': '#ffffff', '--item-line': '#ffd0e6',
+                '--slot': '#ff69b4', '--slot-bg': 'rgba(255,105,180,.08)',
+                '--ready-a': '#5fd6b0', '--ready-b': '#4aa8ff',
+                '--add': '#4fcf9b', '--map': '#ffd86b', '--map-fg': '#5a3a00', '--save': '#ff5fa3', '--export': '#a374ff', '--import': '#4db8ff',
+                '--stage-a': '#ffd0e8', '--stage-b': '#ffbfe0', '--stage-c': '#ffaad6', '--stage-fg': '#7d2058', '--stage-sub': '#a02f6c',
+                '--bar-a': '#ec5fa6', '--bar-b': '#b86bff', '--bar-fg': '#ffffff',
+                '--panel-a': '#ffffff', '--panel-b': '#ffeaf5', '--panel-line': '#ff69b4', '--panel-fg': '#6b2a50',
+                '--overlay-a': '#b8479b', '--overlay-b': '#8a3a9e', '--overlay-c': '#5b2a78', '--gold': '#ffe27a',
+                '--handle': '#e07ab5', '--link': '#c2417d', '--del': '#e0407a'
+            } },
+
+            { id: 'jellybean', name: 'Jellybean', vars: {
+                '--font': "'Arial Rounded MT Bold', 'Trebuchet MS', 'Arial Black', sans-serif", '--r': '28px', '--rs': '999px', '--gloss-a': '.7',
+                '--bg': '#fff6dc',
+                '--side-a': '#fffbe8', '--side-b': '#fff0c4', '--side-c': '#ffe4a0',
+                '--edge': 'rgba(255,120,0,.55)', '--glow': 'rgba(255,120,0,.28)',
+                '--resizer': 'linear-gradient(180deg,#ff4d6d,#ffbe0b 35%,#2ec4b6 65%,#3a86ff)',
+                '--head-a': '#ff4d6d', '--head-b': '#ff9f1c', '--head-c': '#2ec4b6',
+                '--sel-a': '#ffffff', '--sel-b': '#ffe9b3', '--sel-fg': '#a8142a',
+                '--menu-a': '#ff4d6d', '--menu-b': '#ff7a00', '--menu-c': '#e8590c', '--menu-glow': 'rgba(255,77,109,.6)',
+                '--card': 'rgba(255,255,255,.9)', '--card-line': '#ffcf70', '--card-fg': '#5a2a00',
+                '--open-a': '#2ec4b6', '--open-b': '#3a86ff',
+                '--content-bg': '#fffdf2', '--item': '#ffffff', '--item-line': '#ffe3a3',
+                '--slot': '#ff4d6d', '--slot-bg': 'rgba(255,77,109,.07)',
+                '--ready-a': '#8ad93d', '--ready-b': '#00a8d6',
+                '--add': '#1fb5a6', '--map': '#ffbe0b', '--map-fg': '#5a3a00', '--save': '#ff4d6d', '--export': '#9b5de5', '--import': '#3a86ff',
+                '--stage-a': '#ffe9a8', '--stage-b': '#ffd36b', '--stage-c': '#ffb347', '--stage-fg': '#8a2c0d', '--stage-sub': '#b4540a',
+                '--bar-a': '#ff6b6b', '--bar-b': '#ff9f43', '--bar-fg': '#ffffff',
+                '--panel-a': '#fffdf5', '--panel-b': '#fff0c9', '--panel-line': '#ff7a00', '--panel-fg': '#4a2500',
+                '--overlay-a': '#7b2cbf', '--overlay-b': '#3a0ca3', '--overlay-c': '#240046', '--gold': '#ffe066',
+                '--handle': '#e09f3e', '--link': '#d62839', '--del': '#d62839'
+            } },
+
+            { id: 'rainbow', name: 'Rainbow', vars: darkTheme(240, 55, 200, {
+                '--font': "'Trebuchet MS', 'Lucida Grande', Verdana, sans-serif", '--r': '16px', '--rs': '12px', '--gloss-a': '.5',
+                '--resizer': 'linear-gradient(180deg,#ff3b3b,#ff9500 20%,#ffd60a 40%,#34c759 60%,#0a84ff 80%,#bf5af2)',
+                '--edge': 'rgba(255,255,255,.4)', '--glow': 'rgba(255,255,255,.14)',
+                '--head-a': '#ff375f', '--head-b': '#ff9f0a', '--head-c': '#30d158',
+                '--menu-a': '#ff375f', '--menu-b': '#ff9f0a', '--menu-c': '#bf5af2', '--menu-glow': 'rgba(255,159,10,.55)',
+                '--open-a': '#ff375f', '--open-b': '#bf5af2',
+                '--slot': '#64d2ff', '--slot-bg': 'rgba(100,210,255,.08)',
+                '--ready-a': '#0a84ff', '--ready-b': '#bf5af2',
+                '--add': '#30b350', '--map': '#ffd60a', '--save': '#ff375f', '--export': '#bf5af2', '--import': '#0a84ff',
+                '--gold': '#ffd60a', '--link': '#d6d6ff', '--panel-line': '#bf5af2'
+            }) },
+
+            { id: 'coolblue', name: 'Cool Blue', vars: darkTheme(210, 70, 190, {
+                '--font': "'Segoe UI', 'Helvetica Neue', Arial, sans-serif", '--r': '8px', '--rs': '6px', '--gloss-a': '.45',
+                '--head-a': '#0b5cad', '--head-b': '#1e90ff', '--head-c': '#4fd8ff',
+                '--menu-a': '#1e90ff', '--menu-b': '#0f6fd6', '--menu-c': '#2b4de0', '--menu-glow': 'rgba(30,144,255,.65)',
+                '--open-a': '#0b5cad', '--open-b': '#1e90ff',
+                '--add': '#00a8b5', '--save': '#2f6bff', '--export': '#4b5de4', '--import': '#00a3e0'
+            }) },
+
+            { id: 'forest', name: 'Forest Green', vars: darkTheme(145, 45, 95, {
+                '--font': "Georgia, 'Times New Roman', serif", '--r': '12px', '--rs': '8px', '--gloss-a': '.32',
+                '--head-a': '#14532d', '--head-b': '#2f8f4e', '--head-c': '#8bd450',
+                '--menu-a': '#4caf50', '--menu-b': '#2e8b3e', '--menu-c': '#1b5e2f', '--menu-glow': 'rgba(120,200,80,.55)',
+                '--open-a': '#1e6b3a', '--open-b': '#3a9a55',
+                '--add': '#7cb342', '--save': '#c0762a', '--export': '#2f7d6b', '--import': '#3f7fb5',
+                '--ready-a': '#5fbf5a', '--ready-b': '#1f7a4a', '--gold': '#d8e86a'
+            }) },
+
+            { id: 'clinical', name: 'Clinical White', vars: {
+                '--font': "'Segoe UI', Arial, Helvetica, sans-serif", '--r': '3px', '--rs': '2px', '--gloss-a': '.14',
+                '--bg': '#e9eef4',
+                '--side-a': '#ffffff', '--side-b': '#f7f9fc', '--side-c': '#edf1f6',
+                '--edge': 'rgba(47,128,237,.35)', '--glow': 'rgba(47,128,237,.1)',
+                '--resizer': 'linear-gradient(180deg,#9cc3f5,#2f80ed)',
+                '--head-a': '#1c5aa6', '--head-b': '#2f80ed', '--head-c': '#56a8f5',
+                '--sel-a': '#ffffff', '--sel-b': '#eaf1fb', '--sel-fg': '#1c3d6e',
+                '--menu-a': '#2f80ed', '--menu-b': '#1c6bd6', '--menu-c': '#1558b0', '--menu-glow': 'rgba(47,128,237,.35)',
+                '--card': '#ffffff', '--card-line': '#d3dce8', '--card-fg': '#1e2a38',
+                '--open-a': '#1c5aa6', '--open-b': '#2f80ed',
+                '--content-bg': '#f4f7fb', '--item': '#ffffff', '--item-line': '#dde5ee',
+                '--slot': '#2f80ed', '--slot-bg': 'rgba(47,128,237,.05)',
+                '--ready-a': '#2f80ed', '--ready-b': '#1c5aa6',
+                '--add': '#27ae60', '--map': '#f2c94c', '--map-fg': '#3a2e00', '--save': '#e5484d', '--export': '#6c5ce7', '--import': '#2d9cdb',
+                '--stage-a': '#f6f8fb', '--stage-b': '#e9eef4', '--stage-c': '#dde4ec', '--stage-fg': '#243b53', '--stage-sub': '#52667a',
+                '--bar-a': '#ffffff', '--bar-b': '#eff3f8', '--bar-fg': '#243b53',
+                '--panel-a': '#ffffff', '--panel-b': '#f3f6fa', '--panel-line': '#2f80ed', '--panel-fg': '#1e2a38',
+                '--overlay-a': '#1f4a82', '--overlay-b': '#163a68', '--overlay-c': '#0e2747', '--gold': '#ffe082',
+                '--handle': '#9aa9ba', '--link': '#2f80ed', '--del': '#d64545'
+            } },
+
+            { id: 'scifi', name: 'Sci-Fi Black', vars: darkTheme(165, 12, 150, {
+                '--font': "'Bahnschrift', Consolas, 'Lucida Console', monospace", '--r': '0px', '--rs': '0px', '--gloss-a': '.22',
+                '--bg': '#000000',
+                '--side-a': '#0c1210', '--side-b': '#101a16', '--side-c': '#050807',
+                '--edge': 'rgba(0,255,170,.6)', '--glow': 'rgba(0,255,170,.22)',
+                '--head-a': '#003d2c', '--head-b': '#006b4d', '--head-c': '#00e69a',
+                '--menu-a': '#00b37e', '--menu-b': '#008f9e', '--menu-c': '#005f8a', '--menu-glow': 'rgba(0,255,170,.6)',
+                '--card': 'rgba(0,255,170,.06)', '--card-line': 'rgba(0,255,170,.35)',
+                '--open-a': '#004d38', '--open-b': '#00805e',
+                '--content-bg': 'rgba(0,0,0,.6)',
+                '--slot': '#00ffaa', '--slot-bg': 'rgba(0,255,170,.06)',
+                '--ready-a': '#00c98a', '--ready-b': '#0077b6',
+                '--add': '#00946a', '--save': '#c2005a', '--export': '#5a3fc0', '--import': '#0077b6',
+                '--stage-a': '#0b1511', '--stage-b': '#050a08', '--stage-c': '#000000', '--stage-fg': '#b8ffe6', '--stage-sub': '#5ec9a2',
+                '--bar-a': '#0a1612', '--bar-b': '#040806',
+                '--panel-a': '#f2fbf7', '--panel-b': '#d9efe6', '--panel-line': '#00946a',
+                '--overlay-a': '#0b1f19', '--overlay-b': '#061310', '--overlay-c': '#000000', '--gold': '#7dffd0',
+                '--link': '#8dffd6', '--handle': '#4fb28f'
+            }) },
+
+            { id: 'earthy', name: 'Earthy Brown', vars: darkTheme(28, 40, 38, {
+                '--font': "'Palatino Linotype', 'Book Antiqua', Palatino, serif", '--r': '14px', '--rs': '10px', '--gloss-a': '.3',
+                '--head-a': '#6b3f1d', '--head-b': '#a8682f', '--head-c': '#e0a85a',
+                '--menu-a': '#c97b3a', '--menu-b': '#9c5a24', '--menu-c': '#6e3c16', '--menu-glow': 'rgba(224,168,90,.55)',
+                '--open-a': '#7d4a22', '--open-b': '#b8773a',
+                '--add': '#7f9a3a', '--save': '#b5472f', '--export': '#7a5a8c', '--import': '#4f7f8a',
+                '--ready-a': '#d49a4a', '--ready-b': '#8a4f22', '--gold': '#f0c878', '--panel-line': '#a8682f'
+            }) },
+
+            { id: 'flashyred', name: 'Flashy Red', vars: darkTheme(355, 70, 45, {
+                '--font': "Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif", '--r': '4px', '--rs': '3px', '--gloss-a': '.6',
+                '--side-a': '#5a0b17', '--side-b': '#86101f', '--side-c': '#2e050b',
+                '--edge': 'rgba(255,190,0,.6)', '--glow': 'rgba(255,60,60,.3)',
+                '--head-a': '#c8102e', '--head-b': '#ff2a2a', '--head-c': '#ff9500',
+                '--menu-a': '#ff1a3c', '--menu-b': '#ff5a00', '--menu-c': '#ffa000', '--menu-glow': 'rgba(255,90,0,.7)',
+                '--open-a': '#c8102e', '--open-b': '#ff4a1c',
+                '--slot': '#ffc83d', '--slot-bg': 'rgba(255,200,61,.08)',
+                '--ready-a': '#ff3b30', '--ready-b': '#b00020',
+                '--add': '#e0701a', '--save': '#ffb300', '--export': '#a3002a', '--import': '#e04b00',
+                '--stage-a': '#4a0912', '--stage-b': '#240409', '--stage-c': '#0e0204',
+                '--gold': '#ffd23f', '--link': '#ffd0a0', '--handle': '#ff9a8a',
+                '--map': '#ffd23f', '--panel-line': '#c8102e'
+            }) },
+
+            { id: 'random', name: 'Random Colours', vars: null }   // a fresh palette every time it comes up
+        ];
+
+        function randomThemeVars() {
+            const h = Math.random() * 360;
+            const acc = h + 60 + Math.random() * 240;
+            const radii = [['0px', '0px'], ['4px', '3px'], ['10px', '8px'], ['16px', '12px'], ['26px', '999px']];
+            const rad = radii[Math.floor(Math.random() * radii.length)];
+            return darkTheme(h, 45 + Math.random() * 40, acc, {
+                '--font': FONT_STACKS[Math.floor(Math.random() * FONT_STACKS.length)],
+                '--r': rad[0], '--rs': rad[1],
+                '--gloss-a': (0.25 + Math.random() * 0.4).toFixed(2)
+            });
+        }
+
+        let appliedThemeKeys = [];
+        let currentThemeId = 'midnight';
+        function applyThemeVars(vars) {
+            const st = document.documentElement.style;
+            appliedThemeKeys.forEach(k => st.removeProperty(k));
+            appliedThemeKeys = Object.keys(vars || {});
+            appliedThemeKeys.forEach(k => st.setProperty(k, vars[k]));
+            adaptText();
+        }
+
+        // Light or dark text on each coloured button, whichever reads better on the colours it sits on.
+        function colourRgb(varName) {
+            const d = document.createElement('div');
+            d.style.cssText = 'position:absolute;visibility:hidden;color:var(' + varName + ')';
+            document.body.appendChild(d);
+            const c = getComputedStyle(d).color;
+            d.remove();
+            return c.match(/[\d.]+/g).map(Number).slice(0, 3);
+        }
+        function relLum(rgb) {
+            const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+        }
+        function contrastOf(a, b) {
+            const la = relLum(a), lb = relLum(b);
+            return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+        }
+        function adaptText() {
+            const st = document.documentElement.style;
+            const WHITE = [255, 255, 255], DARK = [20, 20, 30];
+            const groups = {
+                menu: ['--menu-a', '--menu-b', '--menu-c'], ready: ['--ready-a', '--ready-b'],
+                add: ['--add'], save: ['--save'], export: ['--export'], import: ['--import'],
+                open: ['--open-a', '--open-b']
+            };
+            Object.keys(groups).forEach(g => {
+                // the gloss lightens the top of each button, so judge against slightly lighter colours
+                const orig = groups[g].map(colourRgb);
+                const judge = (cols, fg) => Math.min(...cols.map(c => contrastOf(fg, c.map(v => v + (255 - v) * 0.18))));
+                let cols = orig;
+                let w = judge(cols, WHITE), d = judge(cols, DARK);
+                if (Math.max(w, d) < 3.2) {
+                    // a mid-brightness colour where neither light nor dark text reads: deepen it until white does
+                    let f = 1, tries = 0;
+                    while (w < 3.2 && tries++ < 14) { f *= 0.9; cols = orig.map(c => c.map(v => v * f)); w = judge(cols, WHITE); }
+                    groups[g].forEach((name, i) => { st.setProperty(name, 'rgb(' + cols[i].map(Math.round).join(',') + ')'); appliedThemeKeys.push(name); });
+                    d = 0;
+                }
+                const stops = cols.map(c => c.map(v => v + (255 - v) * 0.18));
+                const fg = w >= d ? '#ffffff' : '#14141e';
+                const ts = w >= d ? '0 1px 2px rgba(0,0,0,.45)' : '0 1px 0 rgba(255,255,255,.45)';
+                [['--' + g + '-fg', fg], ['--' + g + '-ts', ts]].forEach(kv => { st.setProperty(kv[0], kv[1]); appliedThemeKeys.push(kv[0]); });
+            });
+            const bar = ['--bar-a', '--bar-b'].map(colourRgb);
+            const bw = Math.min(...bar.map(c => contrastOf(WHITE, c))), bd = Math.min(...bar.map(c => contrastOf(DARK, c)));
+            st.setProperty('--bar-fg', bw >= bd ? '#ffffff' : '#1a2230'); appliedThemeKeys.push('--bar-fg');
+        }
+        function saveThemePref(id, vars) {
+            const pref = { id: id, vars: vars };
+            safeLocalSet(THEME_LS_KEY, JSON.stringify(pref));               // instant on the next open
+            idbPutPlug(THEME_PREF_KEY, pref).catch(() => {});               // and the roomy store
+        }
+        function setTheme(theme, quiet) {
+            const vars = theme.vars === null ? randomThemeVars() : theme.vars;
+            applyThemeVars(vars);
+            currentThemeId = theme.id;
+            const btn = document.getElementById('theme-btn');
+            if (btn) btn.title = 'Theme: ' + theme.name + ' (press for another)';
+            saveThemePref(theme.id, theme.vars === null ? vars : null);
+            if (!quiet) showToast('Theme: ' + theme.name);
+        }
+        function randomTheme() {
+            const pool = THEMES.filter(t => t.id !== currentThemeId || t.vars === null);
+            setTheme(pool[Math.floor(Math.random() * pool.length)]);
+        }
+        function restoreTheme(pref) {
+            if (!pref || !pref.id) return false;
+            const t = THEMES.find(x => x.id === pref.id);
+            if (!t) return false;
+            if (t.vars === null) {
+                if (!pref.vars) return false;
+                applyThemeVars(pref.vars); currentThemeId = t.id;
+            } else {
+                applyThemeVars(t.vars); currentThemeId = t.id;
+            }
+            const btn = document.getElementById('theme-btn');
+            if (btn) btn.title = 'Theme: ' + t.name + ' (press for another)';
+            return true;
+        }
+        (function initTheme() {
+            let done = false;
+            try { done = restoreTheme(JSON.parse(localStorage.getItem(THEME_LS_KEY) || 'null')); } catch (e) {}
+            if (!done) idbGetPlug(THEME_PREF_KEY).then(restoreTheme).catch(() => {});
+        })();
+
+        // --- FULL SCREEN ON THE FIRST APP ---
+        // Browsers only allow full screen after a click, so it happens when the first app is
+        // selected. Once per visit: if you leave full screen (F11 / Esc) it stays left.
+        let autoFullscreenOn = true;
+        let autoFullscreenDone = false;
+        const PREF_AUTOFS_KEY = '__pref_autoFullscreen';
+
+        function enterFullscreenOnce() {
+            if (!autoFullscreenOn || autoFullscreenDone) return;
+            autoFullscreenDone = true;
+            try {
+                if (window.electronAPI) {
+                    window.electronAPI.isFullscreen().then(fs => {
+                        if (!fs) window.electronAPI.toggleFullscreen();
+                    });
+                } else if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                    const r = document.documentElement.requestFullscreen();
+                    if (r && r.catch) r.catch(() => { autoFullscreenDone = false; });
+                }
+            } catch (e) { autoFullscreenDone = false; }
+        }
+        async function loadAutoFullscreenPref() {
+            const database = await initDB();
+            if (!database) return;
+            await new Promise(res => {
+                try {
+                    const r = database.transaction(PLUG_STORE, 'readonly').objectStore(PLUG_STORE).get(PREF_AUTOFS_KEY);
+                    r.onsuccess = () => { if (r.result === false) autoFullscreenOn = false; res(); };
+                    r.onerror = () => res();
+                } catch (e) { res(); }
+            });
+            const box = document.getElementById('opt-autofs');
+            if (box) box.checked = autoFullscreenOn;
+        }
+        function saveAutoFullscreenPref(on) {
+            autoFullscreenOn = on;
+            initDB().then(database => {
+                if (!database) return;
+                try { database.transaction(PLUG_STORE, 'readwrite').objectStore(PLUG_STORE).put(on, PREF_AUTOFS_KEY); } catch (e) {}
+            });
+        }
+
+        // --- DISPLAY LOGIC ---
+
+        function displayResource(url, type, name, id = null) {
+            enterFullscreenOnce();
+            const stage = document.getElementById('stage-content');
+            const header = document.getElementById('now-playing');
+
+            header.innerText = name.replace("▶ ", "");
+            stage.innerHTML = '';
+
+            const isImage = type.startsWith('image/');
+
+            if (isImage) {
+                const img = document.createElement('img');
+                img.src = url;
+                stage.appendChild(img);
+            } else {
+                const iframe = document.createElement('iframe');
+                // Append the unique resource ID as a hash to the URL
+                // This allows the iframe to know its "identity" for persistence
+                if (id) {
+                    iframe.src = url + '#' + id;
+                    // Handshake for robustness
+                    iframe.onload = () => {
+                        console.log(`[Master] Sending SET_UID: ${id}`);
+                        iframe.contentWindow.postMessage({ action: 'SET_UID', uid: id }, '*');
+                    };
+                } else {
+                    iframe.src = url;
+                }
+                iframe.allow = "fullscreen; autoplay; microphone; midi";
+                stage.appendChild(iframe);
+            }
+        }
+
+        // --- RESIZER LOGIC ---
+        function initResizer() {
+            const resizer = document.getElementById('resizer');
+            const sidebar = document.getElementById('sidebar');
+
+            let isResizing = false;
+
+            resizer.addEventListener('mousedown', (e) => {
+                isResizing = true;
+                resizer.classList.add('resizing');
+                document.body.style.cursor = 'col-resize';
+                e.preventDefault();
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                let newWidth = e.clientX;
+                if (newWidth < 200) newWidth = 200;
+                if (newWidth > window.innerWidth * 0.6) newWidth = window.innerWidth * 0.6;
+                document.documentElement.style.setProperty('--sidebar-width', newWidth + 'px');
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (isResizing) {
+                    isResizing = false;
+                    resizer.classList.remove('resizing');
+                    document.body.style.cursor = 'default';
+                    const currentWidth = getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width');
+                    safeLocalSet('musicPlanner_sidebarWidth', currentWidth);
+                }
+            });
+        }
+
+        function toggleSidebar(forceHide) {
+            const sidebar = document.getElementById('sidebar');
+            const icon = document.getElementById('toggle-icon');
+            const resizer = document.getElementById('resizer');
+
+            if (forceHide === true) {
+                sidebar.classList.add('collapsed');
+                resizer.style.display = 'none';
+                icon.innerText = "▶";
+                return;
+            }
+
+            sidebar.classList.toggle('collapsed');
+            if (sidebar.classList.contains('collapsed')) {
+                icon.innerText = "▶";
+                resizer.style.display = 'none';
+            } else {
+                icon.innerText = "◀";
+                resizer.style.display = 'block';
+            }
+        }
+
+        function toggleConceptMap() {
+            const overlay = document.getElementById('concept-overlay');
+            const opening = overlay.style.display !== 'block';
+            overlay.style.display = opening ? 'block' : 'none';
+            if (opening) {
+                try { saveData(); } catch (e) { /* the list below reads the saved data */ }
+                renderWeeklyMap();
+            }
+        }
+
+        // Every week (lesson section) of the chosen year, with each app / file loaded in it.
+        function resourceIcon(type) {
+            type = (type || '').toLowerCase();
+            if (type.startsWith('image/')) return '🖼';
+            if (type === 'application/pdf') return '📄';
+            return '🎹';
+        }
+        function renderWeeklyMap() {
+            const year = document.getElementById('year-select').value;
+            const lessons = (appData[year] && appData[year].lessons) || [];
+            const grid = document.getElementById('week-grid');
+            grid.textContent = '';
+            let total = 0, filled = 0;
+            lessons.forEach((lesson, i) => {
+                const res = (lesson.resources || []).filter(r => r && r.id);
+                total += res.length; if (res.length) filled++;
+                const card = document.createElement('div');
+                card.className = 'week-card' + (res.length ? '' : ' empty');
+                const h = document.createElement('h4');
+                h.textContent = 'Week ' + (i + 1);
+                const small = document.createElement('small');
+                small.textContent = ' · ' + (lesson.title || '') + ' · ' + res.length + (res.length === 1 ? ' app' : ' apps');
+                h.appendChild(small);
+                card.appendChild(h);
+                if (!res.length) {
+                    const none = document.createElement('div');
+                    none.className = 'week-none';
+                    none.textContent = 'nothing loaded yet';
+                    card.appendChild(none);
+                }
+                res.forEach(r => {
+                    const b = document.createElement('button');
+                    b.className = 'week-chip';
+                    b.title = r.name || '';
+                    b.textContent = resourceIcon(r.type) + '  ' + (r.name || 'file').replace(/\.(html?|pdf|jpe?g|png|gif|webp|svg)$/i, '');
+                    b.onclick = () => openFromMap(r);
+                    card.appendChild(b);
+                });
+                grid.appendChild(card);
+            });
+            document.getElementById('week-summary').textContent =
+                'Year ' + year + ': ' + filled + ' of ' + lessons.length + ' weeks have something loaded · ' + total + ' apps and files in all';
+        }
+        async function openFromMap(r) {
+            const blob = await getFileFromDB(r.id);
+            if (!blob) { alert('That file is missing from this browser: ' + (r.name || r.id)); return; }
+            document.getElementById('concept-overlay').style.display = 'none';
+            displayResource(URL.createObjectURL(blob), r.type || blob.type || '', r.name || 'file', r.id);
+        }
+
+        function clearData() {
+            if (confirm("DANGER: This will delete ALL lessons and uploaded files from this browser. This cannot be undone.")) {
+                localStorage.removeItem(STATE_KEY);
+                localStorage.removeItem('musicPlanner_sidebarWidth');
+                indexedDB.deleteDatabase(DB_NAME);
+                location.reload();
+            }
+        }
+
+        // --- Media Folder Linking (File System Access API) ---
+        let mediaFolderHandle = null;
+        const mediaFileIndex = new Map(); // filename -> FileSystemFileHandle
+
+        async function linkMediaFolder() {
+            if (!window.showDirectoryPicker) {
+                alert("Your browser doesn't support the File System Access API. Use Chrome or Edge.");
+                return;
+            }
+            try {
+                const handle = await window.showDirectoryPicker({ id: 'music-media-folder', mode: 'read' });
+                mediaFolderHandle = handle;
+                mediaFileIndex.clear();
+                for await (const [name, entry] of handle.entries()) {
+                    if (entry.kind === 'file') mediaFileIndex.set(name, entry);
+                }
+                const btn = document.getElementById('link-folder-btn');
+                btn.innerText = `🗂 ${handle.name} (${mediaFileIndex.size} files)`;
+                btn.style.background = '#27ae60';
+                btn.style.color = '#fff';
+            } catch (e) {
+                if (e.name !== 'AbortError') alert('Could not link folder: ' + e.message);
+            }
+        }
+
+        async function readMediaFile(name) {
+            console.log('[Master] readMediaFile:', name);
+            if (!mediaFolderHandle) {
+                console.warn('[Master] No folder linked');
+                return { file: null, error: 'No folder linked in dashboard' };
+            }
+            try {
+                // Always resolve by name via the directory handle — child permission
+                // state can diverge from the parent's, and we know the dir has 'granted'.
+                const handle = await mediaFolderHandle.getFileHandle(name);
+                const file = await handle.getFile();
+                console.log('[Master] Got file:', name, file.size, file.type);
+                return { file, error: null };
+            } catch (e) {
+                console.warn('[Master] readMediaFile failed for', name, e);
+                return { file: null, error: e.name + ': ' + e.message };
+            }
+        }
+
+        // --- Sub-App State Management (fixes blob URL persistence) ---
+        window.addEventListener('message', async (event) => {
+            try {
+                const data = event.data;
+                if (!data || !data.action) return;
+
+                if (data.action === 'MEDIA_LIST_REQUEST') {
+                    const names = Array.from(mediaFileIndex.keys()).sort();
+                    event.source.postMessage({
+                        action: 'MEDIA_LIST_RESPONSE',
+                        requestId: data.requestId,
+                        names,
+                        folderName: mediaFolderHandle ? mediaFolderHandle.name : null
+                    }, '*');
+                    return;
+                }
+
+                if (data.action === 'MEDIA_FILE_REQUEST') {
+                    console.log('[Master] MEDIA_FILE_REQUEST for', data.name);
+                    const result = await readMediaFile(data.name);
+                    console.log('[Master] Responding with', result.file ? 'file' : 'error:' + result.error);
+                    event.source.postMessage({
+                        action: 'MEDIA_FILE_RESPONSE',
+                        requestId: data.requestId,
+                        name: data.name,
+                        file: result.file,
+                        error: result.error
+                    }, '*');
+                    return;
+                }
+
+                if (data.action === 'SAVE_PLUG_DATA') {
+                    const database = await initDB();
+                    if (!database) return;
+                    const tx = database.transaction(PLUG_STORE, 'readwrite');
+                    tx.objectStore(PLUG_STORE).put(data.value, data.key);
+                    console.log(`[Master Sync] Saved data for key: ${data.key}`);
+                    snSchedule();
+                }
+
+                if (data.action === 'GET_PLUG_DATA') {
+                    const database = await initDB();
+                    if (!database) return;
+                    const tx = database.transaction(PLUG_STORE, 'readonly');
+                    const req = tx.objectStore(PLUG_STORE).get(data.key);
+                    req.onsuccess = () => {
+                        if (event.source) {
+                            event.source.postMessage({
+                                action: 'RETURN_PLUG_DATA',
+                                key: data.key,
+                                value: req.result
+                            }, '*');
+                        }
+                    };
+                }
+            } catch (e) {
+                console.error("[Master Sync Error]", e);
+            }
+        });
+
+
+        // =====================================================================
+        // SAFETY NET
+        // Chrome can delete a page's saved data when the disk runs low (or on a
+        // cleanup), and when that happens the lessons vanish. So:
+        //  1. ask the browser to treat this storage as permanent, and
+        //  2. keep a second, automatic copy in a real folder on the disk:
+        //     state.json (lessons + sub-app data), dated copies, and every
+        //     uploaded file. Nothing in that folder is ever deleted by the app.
+        // =====================================================================
+        const SN_HANDLE_KEY = '__autoBackupHandle';
+        let snDir = null, snTimer = null, snBusy = false, snDirty = false;
+        let snNeedsGrant = false, snLast = '', snErr = '', snProgress = '';
+        let snPersisted = null, snWiped = false, snNoApi = !window.showDirectoryPicker;
+
+        function snHasRealData(ad) {
+            if (!ad) return false;
+            return Object.values(ad).some(y => y && (
+                (y.concepts || []).some(c => c) ||
+                (y.lessons || []).some(l => l && ((l.resources || []).some(r => r) ||
+                    (l.title && !/^Lesson \d+$/.test(l.title) && l.title !== 'New Lesson Topic')))));
+        }
+
+        async function snFile(dir, name) {
+            try { return await (await dir.getFileHandle(name)).getFile(); } catch (e) { return null; }
+        }
+        async function snPut(dir, name, data) {
+            const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+            await w.write(data);
+            await w.close();
+        }
+        async function snStoreHandle(h) {
+            const database = await initDB(); if (!database) return;
+            await new Promise(res => {
+                try {
+                    const tx = database.transaction(PLUG_STORE, 'readwrite');
+                    tx.objectStore(PLUG_STORE).put(h, SN_HANDLE_KEY);
+                    tx.oncomplete = tx.onerror = tx.onabort = () => res();
+                } catch (e) { res(); }
+            });
+        }
+        async function snLoadHandle() {
+            const database = await initDB(); if (!database) return null;
+            return new Promise(res => {
+                try {
+                    const r = database.transaction(PLUG_STORE, 'readonly').objectStore(PLUG_STORE).get(SN_HANDLE_KEY);
+                    r.onsuccess = () => res(r.result || null);
+                    r.onerror = () => res(null);
+                } catch (e) { res(null); }
+            });
+        }
+        async function snAllPlug() {
+            const database = await initDB(); const out = {};
+            if (!database) return out;
+            return new Promise(res => {
+                const r = database.transaction(PLUG_STORE, 'readonly').objectStore(PLUG_STORE).openCursor();
+                r.onsuccess = () => {
+                    const c = r.result;
+                    if (!c) { res(out); return; }
+                    if (c.key !== STATE_DB_KEY && c.key !== SN_HANDLE_KEY && c.key !== PREF_AUTOFS_KEY && c.key !== '__exportFolderHandle') {
+                        try { out[c.key] = JSON.parse(JSON.stringify(c.value)); } catch (e) { /* skip what cannot be written as text */ }
+                    }
+                    c.continue();
+                };
+                r.onerror = () => res(out);
+            });
+        }
+
+        function snSchedule() {
+            if (!snDir) return;
+            clearTimeout(snTimer);
+            snTimer = setTimeout(snWrite, 1500);
+        }
+
+        async function snWrite() {
+            if (!snDir) return;
+            if (snBusy) { snDirty = true; return; }
+            snBusy = true; snDirty = false;
+            try {
+                if ((await snDir.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+                    snNeedsGrant = true; return;
+                }
+                snNeedsGrant = false;
+                await snWritePlug();
+                const txt = JSON.stringify({ saved: Date.now(), appData: appData, plugManifest: true });
+                await snPut(snDir, 'state.json', txt);
+                await snPut(snDir, 'state_' + new Date().toISOString().slice(0, 10) + '.json', txt);
+
+                const filesDir = await snDir.getDirectoryHandle('files', { create: true });
+                let idx = {};
+                const idxFile = await snFile(snDir, 'files_index.json');
+                if (idxFile) { try { idx = JSON.parse(await idxFile.text()); } catch (e) { idx = {}; } }
+                const all = await getAllFilesFromDB();
+                const todo = all.filter(f => !idx[f.id] || idx[f.id].size !== f.blob.size);
+                let n = 0;
+                for (const f of todo) {
+                    snProgress = 'copying files ' + (++n) + ' of ' + todo.length;
+                    snRender();
+                    await snPut(filesDir, f.id, f.blob);
+                    idx[f.id] = { type: f.blob.type || '', size: f.blob.size, name: f.blob.name || '' };
+                }
+                if (todo.length) await snPut(snDir, 'files_index.json', JSON.stringify(idx));
+                snProgress = '';
+                snLast = new Date().toLocaleTimeString();
+                snErr = '';
+            } catch (e) {
+                snErr = (e && e.message) ? e.message : String(e);
+            } finally {
+                snBusy = false;
+                snRender();
+                if (snDirty) snSchedule();
+            }
+        }
+
+        async function snRestoreFrom(dir, stateObj) {
+            let state = stateObj;
+            if (!state) {
+                const sf = await snFile(dir, 'state.json');
+                if (!sf) throw new Error('There is no state.json in that folder. Choose the folder that holds your auto-backup.');
+                state = JSON.parse(await sf.text());
+            } else {
+                // lessons come from a file the user picked: keep the folder's own state.json before the
+                // automatic backup writes these lessons over it
+                const cur = await snFile(dir, 'state.json');
+                if (cur) { try { await snPut(dir, 'state_before_restore_' + new Date().toISOString().replace(/[:.]/g, '-') + '.json', await cur.text()); } catch (e) {} }
+            }
+            if (!state.appData) throw new Error('state.json is not a backup from this app.');
+            let idx = {};
+            const idxFile = await snFile(dir, 'files_index.json');
+            if (idxFile) { try { idx = JSON.parse(await idxFile.text()); } catch (e) { idx = {}; } }
+            let filesDir = null;
+            try { filesDir = await dir.getDirectoryHandle('files'); } catch (e) { /* no files yet */ }
+            const ids = Object.keys(idx);
+            let missing = 0;
+            for (let i = 0; i < ids.length; i++) {
+                showLoading('Restoring from your backup folder...\nfile ' + (i + 1) + ' of ' + ids.length);
+                const f = filesDir ? await snFile(filesDir, ids[i]) : null;
+                if (!f) { missing++; continue; }
+                await saveFileToDB(ids[i], f.slice(0, f.size, idx[ids[i]].type || ''));
+            }
+            await snRestorePlug(dir, state);
+            appData = state.appData;
+            await saveStateToDB(appData);
+            if (!safeLocalSet(STATE_KEY, JSON.stringify(appData))) { try { localStorage.removeItem(STATE_KEY); } catch (e) {} }
+            return { files: ids.length - missing, missing: missing, saved: state.saved };
+        }
+
+        function plugKeyHash(key) {
+            let h = 5381;
+            for (let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) | 0;
+            return key.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40) + '_' + (h >>> 0).toString(36);
+        }
+        // Every app's saved data goes in its own file; uploaded files inside it are stored beside it
+        // as ordinary files (named by size, so an unchanged file is not copied again).
+        async function snWritePlug() {
+            const plugDir = await snDir.getDirectoryHandle('plug', { create: true });
+            const blobDir = await snDir.getDirectoryHandle('plug_blobs', { create: true });
+            const manifest = [];
+            for (const e of await plugEntries()) {
+                const h = plugKeyHash(String(e.key)); let n = 0;
+                const enc = await encodePlug(e.value, async (b) => {
+                    const name = h + '_' + (n++) + '_' + b.size;
+                    if (!(await snFile(blobDir, name))) await snPut(blobDir, name, b);
+                    return { __plugBlobFile: name, name: b.name || '', type: b.type || '', lastModified: b.lastModified || 0 };
+                });
+                await snPut(plugDir, h + '.json', JSON.stringify({ key: e.key, value: enc }));
+                manifest.push(h + '.json');
+            }
+            await snPut(snDir, 'plug_manifest.json', JSON.stringify(manifest));
+        }
+        async function snRestorePlug(dir, state) {
+            const mf = await snFile(dir, 'plug_manifest.json');
+            if (!mf) {                                   // a backup made before uploads were kept: plain data only
+                for (const k of Object.keys(state.plug || {})) await plugPut(k, state.plug[k]);
+                return;
+            }
+            const list = JSON.parse(await mf.text());
+            let plugDir = null, blobDir = null;
+            try { plugDir = await dir.getDirectoryHandle('plug'); } catch (e) {}
+            try { blobDir = await dir.getDirectoryHandle('plug_blobs'); } catch (e) {}
+            for (const name of list) {
+                const f = plugDir ? await snFile(plugDir, name) : null;
+                if (!f) continue;
+                const ent = JSON.parse(await f.text());
+                const value = await decodePlug(ent.value, async (m) => {
+                    const bf = blobDir ? await snFile(blobDir, m.__plugBlobFile) : null;
+                    return bf ? makeBlobLike(bf, m) : null;
+                });
+                await plugPut(ent.key, value);
+            }
+        }
+
+        async function snChooseFolder() {
+            if (!window.showDirectoryPicker) { alert('This needs Chrome or Edge on a computer.'); return; }
+            let dir;
+            try { dir = await window.showDirectoryPicker({ id: 'music-autobackup', mode: 'readwrite' }); }
+            catch (e) { return; }
+            try {
+                const existing = await snFile(dir, 'state.json');
+                if (existing) {
+                    let when = '';
+                    try { when = new Date(JSON.parse(await existing.text()).saved).toLocaleString(); } catch (e) {}
+                    const restore = confirm('This folder already holds a backup' + (when ? ' from ' + when : '') + '.\n\n' +
+                        'OK = bring that backup back into the app (recommended after losing your lessons).\n' +
+                        'Cancel = keep what is in the app now (the old backup is kept in the folder under a dated name).');
+                    if (restore) {
+                        showLoading('Restoring from your backup folder...');
+                        const r = await snRestoreFrom(dir);
+                        await snStoreHandle(dir);
+                        hideLoading();
+                        alert('Restored your lessons and ' + r.files + ' files.' + (r.missing ? '\n(' + r.missing + ' files were missing from the folder.)' : ''));
+                        location.reload();
+                        return;
+                    }
+                    await snPut(dir, 'state_before_link_' + new Date().toISOString().replace(/[:.]/g, '-') + '.json', await existing.text());
+                }
+                snDir = dir;
+                await snStoreHandle(dir);
+                snNeedsGrant = false;
+                snRender();
+                await snWrite();
+            } catch (e) {
+                hideLoading();
+                alert('Could not use that folder: ' + e.message);
+            }
+        }
+
+        async function snReconnect() {
+            if (!snDir) return;
+            try {
+                if ((await snDir.requestPermission({ mode: 'readwrite' })) === 'granted') {
+                    snNeedsGrant = false; snRender(); snWrite();
+                }
+            } catch (e) { alert('Could not reconnect: ' + e.message); }
+        }
+
+        async function snRestoreFromPicker() {
+            if (!window.showDirectoryPicker) { alert('This needs Chrome or Edge on a computer.'); return; }
+            let dir;
+            try { dir = await window.showDirectoryPicker({ id: 'music-autobackup', mode: 'readwrite' }); }
+            catch (e) { return; }
+            try {
+                showLoading('Restoring from your backup folder...');
+                const r = await snRestoreFrom(dir);
+                await snStoreHandle(dir);
+                hideLoading();
+                alert('Restored your lessons and ' + r.files + ' files.' + (r.missing ? '\n(' + r.missing + ' files were missing from the folder.)' : ''));
+                location.reload();
+            } catch (e) {
+                hideLoading();
+                alert('Could not restore: ' + e.message);
+            }
+        }
+
+        function snRender() {
+            const box = document.getElementById('safety-box');
+            const banner = document.getElementById('safety-banner');
+            if (!box) return;
+            const ok = !!snDir && !snNeedsGrant && !snErr;
+            box.style.borderColor = ok ? '#27ae60' : '#e67e22';
+            let h = '<b>🛟 Automatic backup</b><br>';
+            const btn = (label, fn) => '<button style="margin:4px 4px 0 0; padding:5px 9px; cursor:pointer;" onclick="' + fn + '">' + label + '</button>';
+            if (snNoApi) {
+                h += 'This browser cannot write to a folder. Open the app in Chrome or Edge.';
+            } else if (!snDir) {
+                h += '<span style="color:#c0392b"><b>Not set up.</b></span> Choose a folder once and the app will keep an up-to-date copy of every lesson and file in it, automatically.<br>' +
+                    btn('Choose backup folder', 'snChooseFolder()');
+            } else if (snNeedsGrant) {
+                h += '<span style="color:#c0392b"><b>Folder "' + snDir.name + '" needs permission again.</b></span><br>' + btn('Reconnect backup folder', 'snReconnect()');
+            } else if (snErr) {
+                h += '<span style="color:#c0392b"><b>Backup problem:</b> ' + snErr + '</span><br>' + btn('Try again', 'snWrite()');
+            } else {
+                h += '✅ Saving to <b>' + snDir.name + '</b>' + (snLast ? ' · last copy ' + snLast : '') +
+                    (snProgress ? '<br>' + snProgress : '') + '<br>' + btn('Back up now', 'snWrite()') + btn('Change folder', 'snChooseFolder()');
+            }
+            h += '<br><span style="color:#777">Browser storage protected from clearing: ' +
+                (snPersisted === null ? 'checking...' : (snPersisted ? '<b style="color:#27ae60">yes</b>' : '<b style="color:#c0392b">no</b> (why the backup folder matters)')) + '</span>';
+            box.innerHTML = h;
+
+            const dot = document.getElementById('menu-dot'), note = { textContent: '' };
+            if (dot && note) {
+                let col = '#27ae60', txt = 'backup on';
+                if (snNoApi) { col = '#95a5a6'; txt = ''; }
+                else if (!snDir) { col = '#e74c3c'; txt = 'set up backup'; }
+                else if (snNeedsGrant) { col = '#e67e22'; txt = 'reconnect backup'; }
+                else if (snErr) { col = '#e74c3c'; txt = 'backup problem'; }
+                dot.style.background = col;
+                document.getElementById('menu-btn').title = 'Menu' + (txt ? ' - ' + txt : '');
+            }
+
+            if (banner) {
+                if (snWiped && !snHasRealData(appData)) {
+                    banner.style.display = 'block';
+                    banner.innerHTML = '<b>No saved lessons were found in this browser.</b> If you had lessons here before, the browser has cleared them. ' +
+                        '<button style="margin-left:8px; padding:6px 12px; cursor:pointer;" onclick="snRestoreFromPicker()">Restore from my backup folder</button>' +
+                        ' <button style="margin-left:4px; padding:6px 12px; cursor:pointer;" onclick="document.getElementById(\'import-input\').click()">Import a Master .json</button>' +
+                        ' <button style="margin-left:4px; padding:6px 12px; cursor:pointer;" onclick="this.parentNode.style.display=\'none\'">Dismiss</button>';
+                } else {
+                    banner.style.display = 'none';
+                }
+            }
+        }
+
+        async function snStart() {
+            snRender();
+            try {
+                if (navigator.storage && navigator.storage.persisted) {
+                    snPersisted = await navigator.storage.persisted();
+                    if (!snPersisted && navigator.storage.persist) snPersisted = await navigator.storage.persist();
+                }
+            } catch (e) { snPersisted = false; }
+            try {
+                const h = await snLoadHandle();
+                if (h) {
+                    snDir = h;
+                    const perm = await h.queryPermission({ mode: 'readwrite' });
+                    if (perm === 'granted') { snNeedsGrant = false; snWrite(); }
+                    else { snNeedsGrant = true; }
+                }
+            } catch (e) { /* a stale handle just means the folder must be chosen again */ }
+            snRender();
+            renderExportDest();
+        }
+
+        window.addEventListener('pagehide', () => { try { saveData(); } catch (e) {} });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') { try { saveData(); } catch (e) {} }
+        });
+
+        // --- Bottom menu open/close ---
+        function toggleMenu(e) {
+            if (e) e.stopPropagation();
+            const pnl = document.getElementById('menu-panel');
+            pnl.style.display = (pnl.style.display === 'block') ? 'none' : 'block';
+        }
+        function closeMenu() { document.getElementById('menu-panel').style.display = 'none'; }
+        document.addEventListener('click', (e) => {
+            const pnl = document.getElementById('menu-panel');
+            if (!pnl || pnl.style.display !== 'block') return;
+            if (e.target.closest('.closes-menu')) { closeMenu(); return; }
+            if (!pnl.contains(e.target) && !e.target.closest('#menu-btn')) closeMenu();
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+        document.getElementById('opt-autofs').addEventListener('change', function () { saveAutoFullscreenPref(this.checked); });
+        loadAutoFullscreenPref();
+
+        // --- FULLSCREEN (works in both browser and Electron) ---
+        function goFullScreen() {
+            if (window.electronAPI) {
+                window.electronAPI.toggleFullscreen();
+            } else if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen();
+            }
+        }
+
+        // Start
+        init();
+
+    </script>
+
+</body>
+
+</html>
