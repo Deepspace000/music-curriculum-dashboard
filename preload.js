@@ -14,6 +14,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('fullscreen-changed', (event, isFullscreen) => callback(isFullscreen));
   },
 
+  // Backup auto-import
+  findLatestBackup: () => ipcRenderer.invoke('find-latest-backup'),
+  readBackupFile: () => ipcRenderer.invoke('read-backup-file'),
+
   // Platform info
   platform: process.platform,
   isElectron: true,

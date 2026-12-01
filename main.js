@@ -130,6 +130,51 @@ ipcMain.handle('get-app-path', () => {
   return app.getPath('userData');
 });
 
+// Find the latest Master backup JSON in the MUSIC CONCEPT APPS folder.
+// The path is kept in the main process only; the renderer cannot choose which file to read.
+let latestBackupPath = null;
+
+ipcMain.handle('find-latest-backup', () => {
+  const searchDirs = [
+    path.join(__dirname, '..'),
+    path.join(__dirname, '..', '..'),
+    path.join(path.dirname(app.getPath('exe')), '..'),
+    path.dirname(app.getPath('exe')),
+  ];
+
+  latestBackupPath = null;
+  let bestTime = 0;
+
+  for (const dir of searchDirs) {
+    try {
+      const files = fs.readdirSync(dir);
+      for (const f of files) {
+        if (/^Curriculum_Master_Backup_.*\.json$/.test(f)) {
+          const full = path.join(dir, f);
+          const stat = fs.statSync(full);
+          if (stat.mtimeMs > bestTime) {
+            bestTime = stat.mtimeMs;
+            latestBackupPath = full;
+          }
+        }
+      }
+    } catch (e) { /* skip inaccessible dirs */ }
+  }
+
+  if (!latestBackupPath) return null;
+  return { name: path.basename(latestBackupPath), size: fs.statSync(latestBackupPath).size };
+});
+
+// Read only the backup file that find-latest-backup identified
+ipcMain.handle('read-backup-file', () => {
+  if (!latestBackupPath) return null;
+  try {
+    return fs.readFileSync(latestBackupPath, 'utf-8');
+  } catch (e) {
+    return null;
+  }
+});
+
 // App lifecycle
 app.whenReady().then(() => {
   createWindow();

@@ -1401,6 +1401,9 @@
             snWiped = !loaded;
             if (loaded) appData = loaded; else createDefaultData();
 
+            // In Electron, auto-import the latest backup on first launch
+            await autoImportBackup();
+
             // RESTORE LAST SELECTED YEAR
             const lastYear = localStorage.getItem('musicPlanner_lastSelectedYear');
             if (lastYear) {
@@ -2957,6 +2960,84 @@
 
         document.getElementById('opt-autofs').addEventListener('change', function () { saveAutoFullscreenPref(this.checked); });
         loadAutoFullscreenPref();
+
+        // --- AUTO-IMPORT BACKUP (Electron only) ---
+        // On first launch, find and import the latest Master backup automatically
+        async function autoImportBackup() {
+            if (!window.electronAPI) return;
+
+            // Check if we already have data (not a fresh install)
+            const existing = await loadStateFromDB();
+            if (existing && Object.keys(existing).length > 0) {
+                const hasReal = Object.values(existing).some(y => y && (
+                    (y.concepts || []).some(c => c) ||
+                    (y.lessons || []).some(l => l && ((l.resources || []).some(r => r) ||
+                        (l.title && !/^Lesson \d+$/.test(l.title) && l.title !== 'New Lesson Topic')))));
+                if (hasReal) return; // already has real data
+            }
+
+            const backup = await window.electronAPI.findLatestBackup();
+            if (!backup) return;
+
+            showLoading('Found backup: ' + backup.name + '\nAuto-importing your lessons and files...');
+
+            try {
+                const text = await window.electronAPI.readBackupFile();
+                if (!text) { hideLoading(); return; }
+
+                const data = JSON.parse(text);
+                if (!data || !data.appData) { hideLoading(); return; }
+
+                await initDB();
+
+                // Restore lesson data
+                appData = data.appData;
+                if (!(await saveStateToDB(appData))) { hideLoading(); return; }
+                safeLocalSet(STATE_KEY, JSON.stringify(appData));
+
+                // Restore files
+                if (Array.isArray(data.files)) {
+                    let done = 0;
+                    const total = data.files.length;
+                    const worker = async () => {
+                        while (done < total) {
+                            const idx = done++;
+                            const f = data.files[idx];
+                            if (!f) continue;
+                            try {
+                                if (idx % 20 === 0) showLoading('Importing files... ' + idx + ' of ' + total);
+                                const blob = await base64ToBlob(f.data);
+                                await saveFileToDB(f.id, blob);
+                                f.data = null; // free memory
+                            } catch (e) { /* skip failed files */ }
+                        }
+                    };
+                    await Promise.all([worker(), worker(), worker(), worker()]);
+                }
+
+                // Restore sub-app data
+                if (Array.isArray(data.plug)) {
+                    for (const e of data.plug) {
+                        try {
+                            const value = await decodePlug(e.value, async (m) => makeBlobLike(await base64ToBlob(m.data), m));
+                            await plugPut(e.key, value);
+                        } catch (err) { /* skip */ }
+                    }
+                }
+
+                hideLoading();
+                const sum = summariseAppData(appData);
+                await dlg('Backup loaded automatically',
+                    'Imported ' + backup.name + ':\n' + sum.apps + ' apps placed in lessons' +
+                    (data.files ? ', ' + data.files.length + ' files' : '') +
+                    (data.plug ? ', ' + data.plug.length + ' app-data entries' : '') +
+                    '.\n\nThe page will now reload.');
+                location.reload();
+            } catch (e) {
+                hideLoading();
+                console.error('Auto-import failed:', e);
+            }
+        }
 
         // --- FULLSCREEN (works in both browser and Electron) ---
         function goFullScreen() {
