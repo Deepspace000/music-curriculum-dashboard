@@ -52,7 +52,9 @@ function createWindow() {
       webviewTag: false,
       // Needed for IndexedDB and localStorage persistence
       partition: 'persist:music-curriculum',
-      // Allow file:// access for loading local HTML apps
+      // Required: sub-apps are loaded as blob: URLs in iframes from a file: origin,
+      // which the default same-origin policy blocks. All navigation is restricted
+      // to file: and blob: protocols by will-navigate / will-frame-navigate handlers.
       webSecurity: false,
     }
   });
@@ -76,23 +78,18 @@ function createWindow() {
     mainWindow = null;
   });
 
-  // Set a generous quota for IndexedDB storage (the app stores hundreds of MB)
+  // Auto-grant only the permissions the app actually needs; deny everything else
+  const allowedPermissions = new Set([
+    'persistent-storage',
+    'clipboard-read',
+    'clipboard-write',
+    'fullscreen',
+    'media',
+    'midi',
+    'midiSysex',
+  ]);
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
-    // Auto-grant storage and media permissions
-    const allowed = [
-      'persistent-storage',
-      'clipboard-read',
-      'clipboard-write',
-      'fullscreen',
-      'media',
-      'midi',
-      'midiSysex',
-    ];
-    if (allowed.includes(permission)) {
-      callback(true);
-    } else {
-      callback(true); // Be permissive for this educational app
-    }
+    callback(allowedPermissions.has(permission));
   });
 
   // Open DevTools in dev mode (Ctrl+Shift+I still works)
@@ -148,16 +145,35 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
-// Prevent navigation to external URLs
+// Restrict navigation and new windows
 app.on('web-contents-created', (event, contents) => {
+  // Block popups / window.open entirely
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  // Only allow navigation to file:// and blob:// URLs (needed for sub-apps)
   contents.on('will-navigate', (event, navigationUrl) => {
-    // Allow file:// and blob: URLs (needed for the app's functionality)
-    const parsed = new URL(navigationUrl);
-    if (parsed.protocol !== 'file:' && parsed.protocol !== 'blob:') {
-      // Allow about:blank for iframes
-      if (navigationUrl !== 'about:blank') {
+    if (navigationUrl === 'about:blank') return;
+    try {
+      const parsed = new URL(navigationUrl);
+      if (parsed.protocol !== 'file:' && parsed.protocol !== 'blob:') {
         event.preventDefault();
       }
+    } catch {
+      event.preventDefault();
+    }
+  });
+
+  // Same restrictions for iframe navigations
+  contents.on('will-frame-navigate', (event) => {
+    const url = event.url;
+    if (url === 'about:blank') return;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'file:' && parsed.protocol !== 'blob:') {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
     }
   });
 });
