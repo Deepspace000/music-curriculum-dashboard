@@ -2692,7 +2692,7 @@
 
         // === ELECTRON FILESYSTEM AUTO-SAVE ===
         let elDiskTimer = null, elDiskBusy = false, elDiskDirty = false;
-        let elDiskLast = '', elDiskErr = '', elDiskProgress = '', elDiskFolder = '';
+        let elDiskLast = '', elDiskErr = '', elDiskProgress = '', elDiskFolder = '', elDiskIdx = null;
 
         function electronDiskSchedule() {
             if (!window.electronAPI) return;
@@ -2710,26 +2710,24 @@
                 if (!r || !r.ok) throw new Error((r && r.error) || 'Could not save state');
                 elDiskFolder = r.folder || '';
 
-                const all = await getAllFilesFromDB();
-                if (all.length > 0) {
-                    let n = 0;
-                    for (const f of all) {
-                        elDiskProgress = 'backing up file ' + (++n) + ' of ' + all.length;
-                        snRender();
-                        const reader = new FileReader();
-                        const base64 = await new Promise((res, rej) => {
-                            reader.onload = () => res(reader.result);
-                            reader.onerror = () => rej(reader.error);
-                            reader.readAsDataURL(f.blob);
-                        });
-                        await window.electronAPI.diskSaveFile(f.id, base64);
-                    }
-                    const idx = {};
-                    for (const f of all) {
-                        idx[f.id] = { type: f.blob.type || '', size: f.blob.size, name: f.blob.name || '' };
-                    }
-                    await window.electronAPI.diskSaveFileIndex(JSON.stringify(idx));
+                if (!elDiskIdx) {
+                    try { elDiskIdx = JSON.parse(await window.electronAPI.diskReadFileIndex() || '{}'); } catch (e) { elDiskIdx = {}; }
                 }
+                const all = await getAllFilesFromDB();
+                const todo = all.filter(f => !elDiskIdx[f.id] || elDiskIdx[f.id].size !== f.blob.size);
+                let n = 0, failed = 0;
+                for (const f of todo) {
+                    elDiskProgress = 'backing up file ' + (++n) + ' of ' + todo.length;
+                    snRender();
+                    try {
+                        const base64 = await blobToBase64(f.blob);
+                        const r = await window.electronAPI.diskSaveFile(f.id, base64);
+                        if (!r || !r.ok) throw new Error(r && r.error);
+                        elDiskIdx[f.id] = { type: f.blob.type || '', size: f.blob.size, name: f.blob.name || '' };
+                    } catch (e) { failed++; }
+                }
+                if (todo.length) await window.electronAPI.diskSaveFileIndex(JSON.stringify(elDiskIdx));
+                if (failed) throw new Error(failed + ' file(s) could not be copied; will retry on the next save');
 
                 elDiskProgress = '';
                 elDiskLast = new Date().toLocaleTimeString();

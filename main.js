@@ -58,6 +58,10 @@ function createWindow() {
       webSecurity: false,
       // Enable the built-in PDF viewer (Chromium's pdf plugin)
       plugins: true,
+      // Music apps must be able to start sound without waiting for a click
+      autoplayPolicy: 'no-user-gesture-required',
+      // Keep timers (metronomes, backing tracks) on time when the window is covered or minimized
+      backgroundThrottling: false,
     }
   });
 
