@@ -56,6 +56,8 @@ function createWindow() {
       // which the default same-origin policy blocks. All navigation is restricted
       // to file: and blob: protocols by will-navigate / will-frame-navigate handlers.
       webSecurity: false,
+      // Enable the built-in PDF viewer (Chromium's pdf plugin)
+      plugins: true,
     }
   });
 
@@ -314,35 +316,29 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
+// Chromium's built-in PDF viewer extension
+const PDF_VIEWER_ORIGIN = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai';
+
+function isAllowedUrl(url) {
+  if (url === 'about:blank' || url.startsWith('about:srcdoc')) return true;
+  if (url.startsWith(PDF_VIEWER_ORIGIN + '/')) return true;
+  try {
+    const protocol = new URL(url).protocol;
+    return protocol === 'file:' || protocol === 'blob:';
+  } catch {
+    return false;
+  }
+}
+
 // Restrict navigation and new windows
 app.on('web-contents-created', (event, contents) => {
-  // Block popups / window.open entirely
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  // Only allow navigation to file:// and blob:// URLs (needed for sub-apps)
   contents.on('will-navigate', (event, navigationUrl) => {
-    if (navigationUrl === 'about:blank') return;
-    try {
-      const parsed = new URL(navigationUrl);
-      if (parsed.protocol !== 'file:' && parsed.protocol !== 'blob:') {
-        event.preventDefault();
-      }
-    } catch {
-      event.preventDefault();
-    }
+    if (!isAllowedUrl(navigationUrl)) event.preventDefault();
   });
 
-  // Same restrictions for iframe navigations
   contents.on('will-frame-navigate', (event) => {
-    const url = event.url;
-    if (url === 'about:blank') return;
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'file:' && parsed.protocol !== 'blob:') {
-        event.preventDefault();
-      }
-    } catch {
-      event.preventDefault();
-    }
+    if (!isAllowedUrl(event.url)) event.preventDefault();
   });
 });
