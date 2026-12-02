@@ -214,6 +214,10 @@ function getBackupDir() {
 
 let backupDir = null;
 
+function isSafeFileId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+}
+
 // Save lesson state to state.json in the MUSIC CONCEPT APPS folder
 ipcMain.handle('disk-save-state', (event, stateJson) => {
   if (!backupDir) backupDir = getBackupDir();
@@ -235,6 +239,7 @@ ipcMain.handle('disk-save-state', (event, stateJson) => {
 ipcMain.handle('disk-save-file', (event, fileId, base64Data) => {
   if (!backupDir) backupDir = getBackupDir();
   if (!backupDir) return { ok: false };
+  if (!isSafeFileId(fileId) || typeof base64Data !== 'string') return { ok: false, error: 'Invalid file id' };
   try {
     const filesDir = path.join(backupDir, 'files');
     if (!fs.existsSync(filesDir)) fs.mkdirSync(filesDir, { recursive: true });
@@ -296,8 +301,8 @@ ipcMain.handle('disk-read-file-index', () => {
 ipcMain.handle('disk-read-file', (event, fileId) => {
   if (!backupDir) backupDir = getBackupDir();
   if (!backupDir) return null;
-  const sanitized = path.basename(fileId);
-  const filePath = path.join(backupDir, 'files', sanitized);
+  if (!isSafeFileId(fileId)) return null;
+  const filePath = path.join(backupDir, 'files', fileId);
   try {
     if (!fs.existsSync(filePath)) return null;
     const buf = fs.readFileSync(filePath);
