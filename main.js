@@ -1,6 +1,41 @@
 const { app, BrowserWindow, ipcMain, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+
+// Storage lives outside AppData: Windows gives programs started by a Store app (such as Claude)
+// a private, merged view of AppData, which split this app's database in two and lost data.
+const DATA_DIR = path.join(os.homedir(), '.music-curriculum-dashboard');
+
+function moveOldStorage() {
+  if (fs.existsSync(DATA_DIR)) return;
+  const old = path.join(app.getPath('appData'), 'music-curriculum-dashboard', 'Partitions', 'music-curriculum');
+  const tmp = DATA_DIR + '.moving';
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    for (const name of ['IndexedDB', 'Local Storage']) {
+      const from = path.join(old, name);
+      // Chromium refuses stored files whose modification time changed
+      if (fs.existsSync(from)) fs.cpSync(from, path.join(tmp, 'Partitions', 'music-curriculum', name), { recursive: true, preserveTimestamps: true });
+    }
+    if (fs.existsSync(tmp)) fs.renameSync(tmp, DATA_DIR);
+  } catch (e) {
+    console.error('Could not move the old storage; the disk backup will be used instead', e);
+  }
+}
+
+moveOldStorage();
+fs.mkdirSync(DATA_DIR, { recursive: true });
+app.setPath('userData', DATA_DIR);
+
+// A second copy cannot open the database and would look empty
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) app.quit();
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
 
 // The HTML file lives in the parent folder (the MUSIC CONCEPT APPS folder).
 // When packaged, it's copied into the app as app.html.
@@ -214,6 +249,12 @@ function getBackupDir() {
 
 let backupDir = null;
 
+// Write beside the file, then swap, so a crash never leaves half a backup
+function writeFileSafely(file, data) {
+  fs.writeFileSync(file + '.tmp', data);
+  fs.renameSync(file + '.tmp', file);
+}
+
 function isSafeFileId(id) {
   return typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id);
 }
@@ -225,10 +266,10 @@ ipcMain.handle('disk-save-state', (event, stateJson) => {
   try {
     const stateObj = { saved: Date.now(), appData: JSON.parse(stateJson) };
     const text = JSON.stringify(stateObj);
-    fs.writeFileSync(path.join(backupDir, 'state.json'), text, 'utf-8');
+    writeFileSafely(path.join(backupDir, 'state.json'), text);
     // Also write a dated copy (one per day)
     const date = new Date().toISOString().slice(0, 10);
-    fs.writeFileSync(path.join(backupDir, `state_${date}.json`), text, 'utf-8');
+    writeFileSafely(path.join(backupDir, `state_${date}.json`), text);
     return { ok: true, folder: path.basename(backupDir) };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -262,7 +303,7 @@ ipcMain.handle('disk-save-file-index', (event, indexJson) => {
   if (!backupDir) backupDir = getBackupDir();
   if (!backupDir) return { ok: false };
   try {
-    fs.writeFileSync(path.join(backupDir, 'files_index.json'), indexJson, 'utf-8');
+    writeFileSafely(path.join(backupDir, 'files_index.json'), indexJson);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -310,8 +351,32 @@ ipcMain.handle('disk-read-file', (event, fileId) => {
   } catch (e) { return null; }
 });
 
+// What the sub-apps saved: plug_manifest.json, plug/ and plug_blobs/
+function plugPath(folder, name) {
+  if (!backupDir) backupDir = getBackupDir();
+  if (!backupDir || typeof name !== 'string') return null;
+  if (folder === '' && name === 'plug_manifest.json') return path.join(backupDir, name);
+  if ((folder === 'plug' || folder === 'plug_blobs') && /^[A-Za-z0-9_-]{1,120}(\.json)?$/.test(name)) {
+    return path.join(backupDir, folder, name);
+  }
+  return null;
+}
+
+ipcMain.handle('disk-read-plug', (event, folder, name) => {
+  const file = plugPath(folder, name);
+  return file && fs.existsSync(file) ? fs.readFileSync(file) : null;
+});
+
+ipcMain.handle('disk-write-plug', (event, folder, name, data) => {
+  const file = plugPath(folder, name);
+  if (!file) throw new Error('Invalid app-data name');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSafely(file, Buffer.from(data));
+});
+
 // App lifecycle
 app.whenReady().then(() => {
+  if (!isFirstInstance) return;
   createWindow();
 
   app.on('activate', () => {

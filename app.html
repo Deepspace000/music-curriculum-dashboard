@@ -1390,6 +1390,8 @@
             // Init App Structure: the roomy store first, then the old
             // localStorage copy so nothing saved by earlier versions is lost.
             let loaded = await loadStateFromDB();
+            // Windows app: only an empty database is refilled from the disk backup
+            if (!loaded && db && await electronDiskRestore()) loaded = appData;
             if (!loaded) {
                 const saved = localStorage.getItem(STATE_KEY);
                 if (saved) {
@@ -1401,14 +1403,9 @@
             snWiped = !loaded;
             if (loaded) appData = loaded; else createDefaultData();
 
-            // In Electron, try restoring from disk backup first (state.json + files/)
-            if (!loaded && window.electronAPI) {
-                const restored = await electronDiskRestore();
-                if (restored) snWiped = false;
-            }
-
             // In Electron, auto-import the latest Master backup on first launch
-            await autoImportBackup();
+            if (db) await autoImportBackup();
+            await electronRecoverPlug();
 
             // RESTORE LAST SELECTED YEAR
             const lastYear = localStorage.getItem('musicPlanner_lastSelectedYear');
@@ -2599,7 +2596,7 @@
                     const tx = database.transaction(PLUG_STORE, 'readwrite');
                     tx.objectStore(PLUG_STORE).put(data.value, data.key);
                     console.log(`[Master Sync] Saved data for key: ${data.key}`);
-                    snSchedule();
+                    if (window.electronAPI) electronDiskSchedule(); else snSchedule();
                 }
 
                 if (data.action === 'GET_PLUG_DATA') {
@@ -2635,7 +2632,7 @@
         const SN_HANDLE_KEY = '__autoBackupHandle';
         let snDir = null, snTimer = null, snBusy = false, snDirty = false;
         let snNeedsGrant = false, snLast = '', snErr = '', snProgress = '';
-        let snPersisted = null, snWiped = false, snNoApi = !window.showDirectoryPicker;
+        let snPersisted = null, snWiped = false, snNoApi = !!window.electronAPI || !window.showDirectoryPicker;
 
         function snHasRealData(ad) {
             if (!ad) return false;
@@ -2700,8 +2697,40 @@
             elDiskTimer = setTimeout(electronDiskWrite, 1500);
         }
 
+        // Looks like a folder handle, so the sub-app data uses the same backup code as the browser version
+        function electronPlugDir(folder) {
+            return {
+                getDirectoryHandle: async (name) => electronPlugDir(name),
+                getFileHandle: async (name, opts) => {
+                    if (!(opts && opts.create)) {
+                        const bytes = await window.electronAPI.diskReadPlug(folder, name);
+                        if (!bytes) throw new Error('not found');
+                        return { getFile: async () => new File([bytes], name) };
+                    }
+                    let data;
+                    return { createWritable: async () => ({
+                        write: async (d) => { data = new Uint8Array(await new Blob([d]).arrayBuffer()); },
+                        close: () => window.electronAPI.diskWritePlug(folder, name, data)
+                    }) };
+                }
+            };
+        }
+
+        // Earlier versions of the Windows app restored lessons without the sub-apps' own data: bring back
+        // whatever is in the backup but not in the app, once.
+        async function electronRecoverPlug() {
+            if (!window.electronAPI || !db || localStorage.getItem('plugRecovered_v1')) return;
+            try {
+                const have = new Set((await plugEntries()).map(e => String(e.key)));
+                await snRestorePlug(electronPlugDir(''), {}, have);
+                localStorage.setItem('plugRecovered_v1', '1');
+            } catch (e) { console.error('Could not recover app data', e); }
+        }
+
         async function electronDiskWrite() {
             if (!window.electronAPI) return;
+            // never replace a good backup with an empty app
+            if (!db || !snHasRealData(appData)) return;
             if (elDiskBusy) { elDiskDirty = true; return; }
             elDiskBusy = true; elDiskDirty = false;
             try {
@@ -2727,6 +2756,7 @@
                     } catch (e) { failed++; }
                 }
                 if (todo.length) await window.electronAPI.diskSaveFileIndex(JSON.stringify(elDiskIdx));
+                if (localStorage.getItem('plugRecovered_v1')) await snWritePlug(electronPlugDir(''));
                 if (failed) throw new Error(failed + ' file(s) could not be copied; will retry on the next save');
 
                 elDiskProgress = '';
@@ -2751,12 +2781,6 @@
                 if (!diskState || !diskState.appData) return false;
 
                 showLoading('Restoring your lessons from disk backup...');
-                appData = diskState.appData;
-                await saveStateToDB(appData);
-                if (!safeLocalSet(STATE_KEY, JSON.stringify(appData))) {
-                    try { localStorage.removeItem(STATE_KEY); } catch (e) {}
-                }
-
                 const idxJson = await window.electronAPI.diskReadFileIndex();
                 if (idxJson) {
                     const idx = JSON.parse(idxJson);
@@ -2775,7 +2799,12 @@
                         } catch (e) {}
                     }
                 }
+                await snRestorePlug(electronPlugDir(''), diskState);
 
+                // Lessons go in last: an interrupted restore starts again instead of leaving files missing
+                if (!(await saveStateToDB(diskState.appData))) throw new Error('could not store the lessons');
+                appData = diskState.appData;
+                localStorage.setItem('plugRecovered_v1', '1');
                 hideLoading();
                 return true;
             } catch (e) {
@@ -2871,9 +2900,9 @@
         }
         // Every app's saved data goes in its own file; uploaded files inside it are stored beside it
         // as ordinary files (named by size, so an unchanged file is not copied again).
-        async function snWritePlug() {
-            const plugDir = await snDir.getDirectoryHandle('plug', { create: true });
-            const blobDir = await snDir.getDirectoryHandle('plug_blobs', { create: true });
+        async function snWritePlug(root = snDir) {
+            const plugDir = await root.getDirectoryHandle('plug', { create: true });
+            const blobDir = await root.getDirectoryHandle('plug_blobs', { create: true });
             const manifest = [];
             for (const e of await plugEntries()) {
                 const h = plugKeyHash(String(e.key)); let n = 0;
@@ -2885,9 +2914,9 @@
                 await snPut(plugDir, h + '.json', JSON.stringify({ key: e.key, value: enc }));
                 manifest.push(h + '.json');
             }
-            await snPut(snDir, 'plug_manifest.json', JSON.stringify(manifest));
+            await snPut(root, 'plug_manifest.json', JSON.stringify(manifest));
         }
-        async function snRestorePlug(dir, state) {
+        async function snRestorePlug(dir, state, skipKeys) {
             const mf = await snFile(dir, 'plug_manifest.json');
             if (!mf) {                                   // a backup made before uploads were kept: plain data only
                 for (const k of Object.keys(state.plug || {})) await plugPut(k, state.plug[k]);
@@ -2901,6 +2930,7 @@
                 const f = plugDir ? await snFile(plugDir, name) : null;
                 if (!f) continue;
                 const ent = JSON.parse(await f.text());
+                if (skipKeys && skipKeys.has(String(ent.key))) continue;
                 const value = await decodePlug(ent.value, async (m) => {
                     const bf = blobDir ? await snFile(blobDir, m.__plugBlobFile) : null;
                     return bf ? makeBlobLike(bf, m) : null;

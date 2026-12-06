@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   diskReadState: () => ipcRenderer.invoke('disk-read-state'),
   diskReadFileIndex: () => ipcRenderer.invoke('disk-read-file-index'),
   diskReadFile: (fileId) => ipcRenderer.invoke('disk-read-file', fileId),
+  diskReadPlug: (folder, name) => ipcRenderer.invoke('disk-read-plug', folder, name),
+  diskWritePlug: (folder, name, data) => ipcRenderer.invoke('disk-write-plug', folder, name, data),
 
   // Platform info
   platform: process.platform,
